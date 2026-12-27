@@ -67,12 +67,37 @@ describe("the flight computer", () => {
   });
 
   it("is not surprised by full wheels that stop filling", () => {
-    assert.ok(!isSafe(flyOn(quiet(), 5, (s) => ({ ...s, wheelLoad: 1 }))));
+    const fullSafe = flyOn(initialFlight({ ...QUIET, wheelLoad: 1 }), 0.6, failed);
+    assert.ok(isSafe(fullSafe));
+    assert.ok(!isSafe(flyOn(fullSafe, 0.6, (s) => ({ ...s, wheelLoad: Math.min(1, s.wheelLoad) }))));
   });
 
   it("starts no orbit change in safe mode", () => {
     const safe = flyOn(quiet(), 1, failed);
     assert.equal(flyOn({ ...safe, orbit: "high" }, 5, failed).maneuver.phase, "circular");
+  });
+
+  it("holds an aligned orbit change and aims at the sun in safe mode", () => {
+    const aligning = flyOn({ ...quiet(), orbit: "high" }, STEP, (sensors) => sensors);
+    assert.equal(aligning.maneuver.phase, "align");
+    const safe = flyOn(aligning, 1, failed);
+    assert.ok(isSafe(safe));
+    assert.equal(safe.maneuver.phase, "align");
+    // Even if sensors happen to line up with the burn direction, safe mode will not burn.
+    const { flight, actuators } = fly(WORLD, safe, {
+      ...QUIET,
+      attitude: 0,
+      wheelLoad: safe.health.expectedLoad,
+      attitudeRate: safe.health.expectedRate,
+      jetsFiring: false,
+      transmitterFailed: true,
+    });
+    assert.equal(flight.maneuver.phase, "align");
+    assert.ok("holdRadius" in actuators.orbit);
+    assert.equal(
+      report(WORLD, flight, { ...QUIET, attitude: 0, jetsFiring: false, transmitterFailed: true }, 1).pointingError,
+      0,
+    );
   });
 
   it("reports what the sensors read, right or wrong", () => {

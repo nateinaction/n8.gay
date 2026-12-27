@@ -98,7 +98,7 @@ export type Actuators = {
 export const initialHealth = ({ wheelLoad, attitudeRate }: Motion): Health => ({
   safeMode: false,
   doubtSeconds: 0,
-  expectedLoad: wheelLoad + DISTURBANCE_LOAD_RATE * STEP,
+  expectedLoad: Math.min(1, wheelLoad + DISTURBANCE_LOAD_RATE * STEP),
   expectedRate: attitudeRate,
 });
 
@@ -134,12 +134,13 @@ const goalAttitude = (world: World, flight: Flight, sensors: Sensors): number =>
     const { x, y } = velocityInView(world.observer, sensors);
     return aim(x, y);
   };
+  // Safe mode faces the sun, unless the satellite is already mid-transfer.
+  if (flight.health.safeMode && (flight.maneuver.phase === "circular" || flight.maneuver.phase === "align")) return 0;
   if (flight.maneuver.phase !== "circular") {
     // The engine is opposite the dish, so facing forward speeds the satellite up.
     return forward() + (flight.maneuver.direction > 0 ? 0 : 180);
   }
-  // Safe mode faces the sun, to keep the batteries charged.
-  if (flight.pointing === "sun" || flight.health.safeMode) return 0;
+  if (flight.pointing === "sun") return 0;
   if (flight.pointing === "travel") return forward();
   const { x, y } = project(world.observer, sensors.radius, sensors.angle);
   return aim(-x, -y);
@@ -152,8 +153,7 @@ const clamp = (value: number, limit: number): number => Math.max(-limit, Math.mi
 
 // Whether something is wrong with the satellite, as far as the sensors can tell.
 const isOdd = ({ expectedLoad, expectedRate }: Health, sensors: Sensors): boolean => {
-  // Full wheels stop loading, which is no surprise.
-  const loadsOddly = sensors.wheelLoad < 1 && Math.abs(sensors.wheelLoad - expectedLoad) > LOAD_TOLERANCE;
+  const loadsOddly = Math.abs(sensors.wheelLoad - expectedLoad) > LOAD_TOLERANCE;
   const turnsOddly = Math.abs(sensors.attitudeRate - expectedRate) > RATE_TOLERANCE;
   return sensors.transmitterFailed || loadsOddly || turnsOddly;
 };
@@ -226,7 +226,7 @@ const isPhaseDone = (world: World, flight: Flight, sensors: Sensors, phase: Tran
   const { planet } = world;
   switch (phase) {
     case "align":
-      return !flight.slewing && pointingError(world, flight, sensors) < 3;
+      return !flight.health.safeMode && !flight.slewing && pointingError(world, flight, sensors) < 3;
     case "firstBurn": {
       const { size, eccentricity } = orbitShape(planet, sensors);
       return direction * (size / (1 - direction * eccentricity) - flight.targetRadius) >= 0;
@@ -302,7 +302,7 @@ export const fly = (
   const steering = steer(world, navigated, sensors);
   const { flight, unload } = manageWheels(steering.flight, sensors);
   const loadRate = DISTURBANCE_LOAD_RATE + (isBurning(flight) ? BURN_LOAD_RATE : 0) - (unload ? UNLOAD_RATE : 0);
-  const expectedLoad = sensors.wheelLoad + loadRate * STEP;
+  const expectedLoad = Math.min(1, sensors.wheelLoad + loadRate * STEP);
   return {
     flight: {
       ...flight,
