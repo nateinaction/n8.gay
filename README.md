@@ -1,7 +1,7 @@
 # n8.gay
 
-Personal site. A [Hugo](https://gohugo.io) build on a vendored copy of the
-[hello-friend](https://github.com/panr/hugo-theme-hello-friend) theme.
+Personal site. A [Hugo](https://gohugo.io) build with its own templates and a single
+stylesheet, no theme.
 
 The homepage is a contact card rather than a post list: most visitors arrive from
 a camera pointed at a QR code, so the first screen is who I am and how to reach me.
@@ -74,13 +74,13 @@ zbarimg -q static/qr.png
 
 | Path | What it is |
 |---|---|
-| `layouts/index.html` | The homepage contact card and GitHub work, overriding the theme's post list |
+| `layouts/index.html` | The homepage contact card and GitHub work |
+| `layouts/_default/` | The page frame, plus the article and blog list pages |
 | `layouts/_default/qr.html` | The `/qr` display page |
 | `content/_index.md` | Card body copy |
 | `data/work.toml` | Projects and upstream PRs in the homepage's GitHub section. Counts are typed in by hand |
 | `layouts/partials/orbit.html` | The planet and satellite illustration |
 | `layouts/partials/stars.html` | The background stars, matching the ones in the logo |
 | `static/sky.js` | Remembers the satellite's position and the stars' brightness between pages, in local storage |
-| `static/style.css` | Site overrides, loaded after the theme stylesheet |
-| `themes/hello-friend/` | Vendored theme, see its `VENDORED.md` |
+| `static/style.css` | The whole stylesheet |
 | `public/` | Build output. Committed, because that is what deploys |

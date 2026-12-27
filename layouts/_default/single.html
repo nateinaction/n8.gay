@@ -1,0 +1,19 @@
+{{ define "main" }}
+  <article class="article">
+    <h1>{{ .Title | markdownify }}</h1>
+    {{ if not .Date.IsZero }}
+      <time class="date" datetime="{{ .Date.Format "2006-01-02" }}">{{ .Date.Format "2006-01-02" }}</time>
+    {{ end }}
+    <div class="article__body">{{ .Content }}</div>
+  </article>
+
+  {{ if and (eq .Section "blog") (or .NextInSection .PrevInSection) }}
+    <nav class="pager" aria-labelledby="pager-title">
+      <h2 class="pager__title" id="pager-title">Read other posts</h2>
+      <div class="pager__links">
+        {{ with .NextInSection }}<a href="{{ .RelPermalink }}" rel="next">← {{ .Title }}</a>{{ end }}
+        {{ with .PrevInSection }}<a href="{{ .RelPermalink }}" rel="prev">{{ .Title }} →</a>{{ end }}
+      </div>
+    </nav>
+  {{ end }}
+{{ end }}

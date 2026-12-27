@@ -1,0 +1,21 @@
+{{ define "main" }}
+  {{ range .Paginator.Pages }}
+    <article class="entry">
+      <h2 class="entry__title"><a href="{{ .RelPermalink }}">{{ .Title | markdownify }}</a></h2>
+      <time class="date" datetime="{{ .Date.Format "2006-01-02" }}">{{ .Date.Format "2006-01-02" }}</time>
+      <p>{{ .Description }}</p>
+      {{ if not .Params.hideReadMore }}
+        <a class="entry__more" href="{{ .RelPermalink }}" aria-label="Read more: {{ .Title }}">Read more →</a>
+      {{ end }}
+    </article>
+  {{ end }}
+
+  {{ if gt .Paginator.TotalPages 1 }}
+    <nav class="pager" aria-label="Pages">
+      <div class="pager__links">
+        {{ with .Paginator.Prev }}<a href="{{ .URL }}">← Newer posts</a>{{ end }}
+        {{ with .Paginator.Next }}<a href="{{ .URL }}">Older posts →</a>{{ end }}
+      </div>
+    </nav>
+  {{ end }}
+{{ end }}
