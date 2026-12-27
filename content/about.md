@@ -2,14 +2,17 @@
 title: "About Nate Gay"
 ---
 
-Nate is the Flight Software Team Lead at [Texas State University's Space
-Lab](https://txstspacelab.org), a contributor to [PROVES](https://proveskit.com), the
-Open Source Space Foundation's open-source CubeSat program. He leads the Texas State team
-building [F´ (F Prime)](https://github.com/nasa/fprime)-based flight software for the
-five-satellite PROVES program, which has three spacecraft on orbit today and two
-scheduled for launch in October 2026. He defines the software architecture, coding
-standards, and verification strategy his team works to, and mentors the undergraduate
-engineers who build it.
+Nate is a Software Engineer for the [Open Source Space
+Foundation](https://github.com/Open-Source-Space-Foundation), where he works on
+[F´ (F Prime)](https://github.com/nasa/fprime)-based flight software for
+[PROVES](https://proveskit.com), its five-satellite open-source CubeSat program. The two
+newest satellites launched in October 2026 and were deployed from the International Space
+Station that December.
+
+Before joining the foundation, he led the flight software team at [Texas State
+University's Space Lab](https://txstspacelab.org), where he defined the software
+architecture, coding standards, and verification strategy, and mentored the team's
+undergraduate engineers.
 
 His current focus is making flight software verification fast enough to keep up with the
 hardware. Nate built the hardware-in-the-loop continuous integration pipeline that

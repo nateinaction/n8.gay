@@ -4,6 +4,9 @@ title: "Nate Gay"
 
 ### Recently
 
+Two more [PROVES](https://proveskit.com) satellites are in orbit. They launched in October
+2026 and were deployed from the International Space Station in December.
+
 I presented *F Prime to Flight Faster* at SmallSat 2026, hardware-in-the-loop
 continuous integration for CubeSat development, with [Saidi Adams](https://www.linkedin.com/in/saidi-adams/)
 and [Michael Pham](https://www.linkedin.com/in/michael-pham-04743a161/).
@@ -12,7 +15,7 @@ and [Michael Pham](https://www.linkedin.com/in/michael-pham-04743a161/).
 
 ### Elsewhere
 
-I lead the flight software team at the [Texas State Space Lab](https://txstspacelab.org),
-a contributor to [PROVES](https://proveskit.com), the Open Source Space Foundation's
-open-source CubeSat program, and build distributed platforms on Kubernetes at [WP Engine](https://wpengine.com/).
+I'm a software engineer for the [Open Source Space Foundation](https://github.com/Open-Source-Space-Foundation),
+working on its open-source CubeSat program, PROVES, and build
+distributed platforms on Kubernetes at [WP Engine](https://wpengine.com/).
 More on the [about page](/about), or the older [writing](/blog).
