@@ -7,7 +7,7 @@ Personal site built with Hugo (custom templates, no theme) and served by Cloudfl
 - `nix develop` (or `direnv allow`): enter the dev shell and install git hooks.
 - `hugo server`: live preview at `http://localhost:1313`.
 - `hugo --cleanDestinationDir --minify`: rebuild `public/` for production.
-- `nix flake check`: run the full pre-commit check suite locally.
+- `nix flake check`: run the full check suite (pre-commit hooks, simulation, frontend, and site output tests) locally.
 
 ## Conventions and traps
 

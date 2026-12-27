@@ -1,0 +1,76 @@
+{
+  "faults": {
+    "stuckJet": {
+      "fix": "closeValves",
+      "cause": "a jet valve was stuck open",
+      "hint": "compare the jets with the wheel load"
+    },
+    "stoppedWheel": {
+      "fix": "restartWheels",
+      "cause": "a reaction wheel had stopped",
+      "hint": "watch the pointing error"
+    },
+    "hungComputer": {
+      "fix": "reboot",
+      "cause": "the flight computer had hung",
+      "hint": "check that every reading still changes"
+    },
+    "deadRadio": {
+      "fix": "switchRadio",
+      "cause": "the main radio had died",
+      "hint": "compare the signal with where the satellite is"
+    }
+  },
+  "recordedFlight": {
+    "stepSeconds": 15,
+    "tolerance": 1e-6,
+    "orders": [
+      { "orbit": "high", "pointing": "planet" },
+      {},
+      { "pointing": "travel" },
+      { "orbit": "low" },
+      {},
+      {},
+      { "unload": true },
+      {}
+    ],
+    "snapshots": [
+      { "phase": "coast", "radius": 160.128143824, "angle": 247.132659535, "attitude": 109.772987989, "wheelLoad": 0.515666667 },
+      { "phase": "circular", "radius": 160.000004765, "angle": 422.995300007, "attitude": -33.016407926, "wheelLoad": 0.729666667 },
+      { "phase": "circular", "radius": 160, "angle": 599.31908697, "attitude": 107.10256459, "wheelLoad": 0.148416667 },
+      { "phase": "coast", "radius": 103.893193813, "angle": 820.420539202, "attitude": 120.174138998, "wheelLoad": 0.421416667 },
+      { "phase": "circular", "radius": 104.001685599, "angle": 1154.162750806, "attitude": -67.767509718, "wheelLoad": 0.706083333 },
+      { "phase": "circular", "radius": 104.000000074, "angle": 1490.627694545, "attitude": -76.561824408, "wheelLoad": 0.124833333 },
+      { "phase": "circular", "radius": 104, "angle": 1827.09345166, "attitude": -92.863288043, "wheelLoad": 0.304833333 },
+      { "phase": "circular", "radius": 104, "angle": 2163.559208811, "attitude": -141.049526831, "wheelLoad": 0.484833333 }
+    ]
+  },
+  "invalidRawSaves": {
+    "nothing saved": null,
+    "text that is not JSON": "{",
+    "JSON that is not an object": "7",
+    "JSON null": "null",
+    "an empty object": "{}"
+  },
+  "invalidStateCases": [
+    { "name": "a missing number", "omit": ["angle"] },
+    { "name": "a number as text", "patch": { "angle": "45" } },
+    { "name": "a radius inside the planet", "patch": { "radius": 10 } },
+    { "name": "a radius above the outer bound", "patch": { "radius": 200 } },
+    { "name": "a non-positive momentum", "patch": { "momentum": 0 } },
+    { "name": "an unknown target radius", "patch": { "targetRadius": 150 } },
+    { "name": "a negative recovery count", "patch": { "recoveries": -1 } },
+    { "name": "a negative wheel load", "patch": { "wheelLoad": -0.1 } },
+    { "name": "a wheel load above 1", "patch": { "wheelLoad": 1.5 } },
+    { "name": "a non-boolean slewing flag", "patch": { "slewing": "no" } },
+    { "name": "a non-boolean unloading flag", "patch": { "unloading": 0 } },
+    { "name": "a non-boolean unload flag", "patch": { "unload": 1 } },
+    { "name": "an unknown phase", "patch": { "phase": "landing" } },
+    { "name": "a burn without a direction", "patch": { "phase": "firstBurn" }, "omit": ["burnDirection"] },
+    { "name": "an unknown orbit", "patch": { "orbit": "toString" } },
+    { "name": "an unknown pointing", "patch": { "pointing": "moon" } },
+    { "name": "an invalid waiting unload flag", "patch": { "pending": { "unload": false } } },
+    { "name": "an unknown waiting orbit", "patch": { "pending": { "orbit": "escape" } } },
+    { "name": "an unknown waiting pointing", "patch": { "pending": { "pointing": "moon" } } }
+  ]
+}

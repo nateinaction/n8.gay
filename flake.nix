@@ -110,12 +110,76 @@
       checks = forAll (pkgs: {
         pre-commit = hooksFor pkgs { withGit = false; };
 
-        # Copies only the satellite's scripts, so other edits don't rerun this.
-        simulation = pkgs.runCommand "simulation-tests" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
-          cp ${./assets/satellite}/*.js .
-          node --test
-          touch $out
-        '';
+        simulation =
+          let
+            src = pkgs.lib.fileset.toSource {
+              root = ./.;
+              fileset = pkgs.lib.fileset.unions [
+                ./assets/satellite/simulation.js
+                ./assets/satellite/simulation.test.js
+                ./assets/satellite/simulation.fixtures.json
+              ];
+            };
+          in
+          pkgs.runCommand "simulation-tests" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
+            node --test ${src}/assets/satellite/simulation.test.js
+            touch $out
+          '';
+
+        frontend =
+          let
+            src = pkgs.lib.fileset.toSource {
+              root = ./.;
+              fileset = pkgs.lib.fileset.unions [
+                ./assets/satellite/simulation.js
+                ./assets/satellite/main.js
+                ./assets/satellite/main.test.js
+                ./static/sky.js
+                ./tests/sky.test.js
+              ];
+            };
+          in
+          pkgs.runCommand "frontend-tests" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
+            node --test ${src}/assets/satellite/main.test.js ${src}/tests/sky.test.js
+            touch $out
+          '';
+
+        site =
+          let
+            siteAssets = pkgs.lib.fileset.difference ./assets (
+              pkgs.lib.fileset.unions [
+                ./assets/satellite/simulation.test.js
+                ./assets/satellite/simulation.fixtures.json
+                ./assets/satellite/main.test.js
+              ]
+            );
+            src = pkgs.lib.fileset.toSource {
+              root = ./.;
+              fileset = pkgs.lib.fileset.unions [
+                ./config.toml
+                siteAssets
+                ./content
+                ./data
+                ./layouts
+                ./static
+                ./tests/site.test.js
+              ];
+            };
+          in
+          pkgs.runCommand "site-tests"
+            {
+              nativeBuildInputs = [
+                pkgs.hugo
+                pkgs.nodejs
+              ];
+            }
+            ''
+              cp -r ${src} "$TMPDIR/src"
+              chmod -R u+w "$TMPDIR/src"
+              hugo --source "$TMPDIR/src" --destination "$TMPDIR/site" --cacheDir "$TMPDIR/hugo-cache" --noBuildLock --minify
+              SITE_DIR="$TMPDIR/site" node --test "$TMPDIR/src/tests/site.test.js"
+              touch $out
+            '';
       });
 
       formatter = forAll (pkgs: pkgs.nixfmt);
@@ -131,7 +195,7 @@
               pkgs.cocogitto
               pkgs.gitleaks
               pkgs.hugo
-              pkgs.nodejs # runs the satellite simulation's tests
+              pkgs.nodejs # runs the simulation, frontend, and site tests
 
               # QR code for the site, plus the tools to prove it decodes to what
               # we think it does. See docs/contributing.md: a QR nobody can scan
