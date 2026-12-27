@@ -79,7 +79,8 @@ zbarimg -q static/qr.png
 | `content/_index.md` | Card body copy |
 | `data/work.toml` | Projects and upstream PRs in the homepage's GitHub section. Counts are typed in by hand |
 | `layouts/partials/orbit.html` | The planet and satellite illustration |
-| `static/orbit.js` | Remembers the satellite's position between visits, in local storage |
+| `layouts/partials/stars.html` | The background stars, matching the ones in the logo |
+| `static/sky.js` | Remembers the satellite's position and the stars' brightness between pages, in local storage |
 | `static/style.css` | Site overrides, loaded after the theme stylesheet |
 | `themes/hello-friend/` | Vendored theme, see its `VENDORED.md` |
 | `public/` | Build output. Committed, because that is what deploys |

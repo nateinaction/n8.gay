@@ -23,6 +23,10 @@ Applied to stop the page changing after load:
 - `layouts/partials/head.html` and `footer.html`: `style.css` and `main.js` carry a
   content hash, because Cloudflare has browsers cache them for a month.
 
+Added for the space background:
+
+- `layouts/_default/baseof.html`: includes the site's `stars.html` partial.
+
 ## What was removed, and why
 
 Upstream ships a webpack/PostCSS toolchain that compiles `assets/css/*` and

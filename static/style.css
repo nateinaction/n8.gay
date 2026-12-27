@@ -46,31 +46,38 @@ html::before {
         radial-gradient(50rem 32rem at -8rem 50%, rgba(56, 56, 200, 0.26), transparent 70%);
 }
 
-/* Two star layers behind everything. Tile sizes differ so the repeat does not
-   line up, and only the near layer twinkles. The mask dims the stars behind the
+/* Stars (layouts/partials/stars.html). Each layer matches one of the five stars
+   in the logo: same shape, twinkle rate and start delay as img/favicon.svg.
+   Tile sizes differ so the repeats do not line up. Only opacity animates, which
+   the compositor handles without repainting. The mask dims the stars behind the
    text column so they do not read as punctuation. */
-body::before,
-body::after {
-    content: "";
+.stars,
+.stars__layer {
     position: fixed;
     inset: 0;
-    z-index: -1;
     pointer-events: none;
+}
+
+.stars {
+    z-index: -1;
     -webkit-mask-image: var(--star-mask);
     mask-image: var(--star-mask);
 }
 
-body::before {
-    background: url("img/stars-far.svg");
+.stars__layer {
+    animation: twinkle 2.4s linear infinite;
+    /* static/sky.js restores the last brightness through --twinkle-seconds. */
+    animation-delay: calc(var(--delay, 0s) - var(--twinkle-seconds, 0) * 1s);
 }
 
-body::after {
-    background: url("img/stars-near.svg");
-    animation: twinkle 6s ease-in-out infinite;
-}
+.stars__layer:nth-child(1) { background: url("img/stars-1.svg"); }
+.stars__layer:nth-child(2) { background: url("img/stars-2.svg"); animation-duration: 3.1s; --delay: 0.6s; }
+.stars__layer:nth-child(3) { background: url("img/stars-3.svg"); animation-duration: 1.8s; --delay: 1.1s; }
+.stars__layer:nth-child(4) { background: url("img/stars-4.svg"); animation-duration: 2.7s; --delay: 1.7s; }
+.stars__layer:nth-child(5) { background: url("img/stars-5.svg"); animation-duration: 2.1s; --delay: 0.3s; }
 
 @keyframes twinkle {
-    50% { opacity: 0.35; }
+    50% { opacity: 0.2; }
 }
 
 /* System fonts only. The theme asks for Inter first but never ships it, so a
@@ -194,8 +201,8 @@ a:focus-visible {
     offset-anchor: 0 0;
     transform-origin: 0 0;
     animation: orbit 24s linear infinite;
-    /* static/orbit.js restores the last position through --orbit-progress. */
-    animation-delay: calc(var(--orbit-progress, 0) * -24s);
+    /* static/sky.js restores the last position through --orbit-seconds. */
+    animation-delay: calc(var(--orbit-seconds, 0) * -1s);
 }
 
 @keyframes orbit {
@@ -373,7 +380,7 @@ a:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    body::after,
+    .stars__layer,
     .orbit__satellite {
         animation: none;
     }
