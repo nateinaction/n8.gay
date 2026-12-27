@@ -56,6 +56,16 @@ node --test "assets/satellite/**/*.test.ts" "tests/*.test.ts"
 
 `flightSoftware.ts` must not import `hardware.ts`: the flight computer never knows which fault it has.
 
+### The built site
+
+`hugo server` previews the source. To try the built `public/` that Cloudflare serves, use any static file server:
+
+```sh
+nix run nixpkgs#miniserve -- --index index.html public    # http://localhost:8080
+```
+
+Cloudflare also builds a preview for each pull request and links it in a comment. Both work only while templates load the site's own files with `relURL` or `.RelPermalink`: the Content Security Policy blocks files from any other address, `https://n8.gay/` included.
+
 ### QR codes
 
 To verify the QR codes decode to the live URL:

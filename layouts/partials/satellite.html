@@ -52,5 +52,5 @@
   </div>
 </details>
 {{ with resources.Get "satellite/ui/main.ts" | js.Build (dict "minify" true "targetPath" "satellite.js") | fingerprint }}
-  <script src="{{ .Permalink }}"></script>
+  <script src="{{ .RelPermalink }}"></script>
 {{ end }}

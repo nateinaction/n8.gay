@@ -261,6 +261,24 @@ describe("pages, shell, and local asset links", () => {
     assert.ok(notFound.includes("Return to the homepage"));
   });
 
+  // The CSP only allows files from the page's own address, so a link to n8.gay
+  // breaks previews and local servers.
+  it("loads its own files by relative URL, so that every page works on any host", () => {
+    const loadingLinks = new Set(["stylesheet", "icon", "apple-touch-icon", "manifest", "preload", "modulepreload"]);
+    let checked = 0;
+    for (const file of walkFiles(SITE_DIR).filter((name) => name.endsWith(".html"))) {
+      for (const el of parseElements(readFileSync(file, "utf8"))) {
+        const isLoadingLink = (el["rel"] ?? "").split(/\s+/).some((rel) => loadingLinks.has(rel));
+        const url = el["src"] ?? (isLoadingLink ? el["href"] : undefined);
+        if (url === undefined) continue;
+        checked += 1;
+        const { origin } = new URL(url, "https://preview.example/");
+        assert.notEqual(origin, SITE_ORIGIN, `${path.relative(SITE_DIR, file)} loads ${url}`);
+      }
+    }
+    assert.ok(checked > 0, "found no files to check");
+  });
+
   it("resolves every local stylesheet, script, and image asset referenced in HTML", () => {
     const htmlFiles = walkFiles(SITE_DIR).filter((file) => file.endsWith(".html"));
     const urlPattern = /(?:href|src)=(?:"([^"]+)"|([^\s>]+))/g;
