@@ -102,12 +102,12 @@ Secured a grant for cube-sat prototyping and in-orbit communications research.
 
 ### Education
 
-**Texas State University** — BS Mathematics, 2022-Present, 4.0 GPA
+**Texas State University**, BS Mathematics, 2022-Present, 4.0 GPA
 
-**North Carolina State University** — BA Spanish Literature and BA Political Science,
+**North Carolina State University**, BA Spanish Literature and BA Political Science,
 2012-2016, both cum laude
 
 ### Licenses
 
-**Amateur Radio — FCC** Technician Class, callsign KK4PDM (2013-Present). Operates ground
+**Amateur Radio, FCC** Technician Class, callsign KK4PDM (2013-Present). Operates ground
 stations for orbital and high-altitude missions.

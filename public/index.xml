@@ -7,7 +7,7 @@ Leading Hackathon with Friendship</description></item><item><title>Age Equity Al
 100 videos about age equity in the workplace in 100 days</description></item><item><title>Hello World</title><link>https://n8.gay/blog/2021/03/hello-world/</link><pubDate>Sat, 06 Mar 2021 04:41:19 -0600</pubDate><author>email@n8.gay (Nate Gay)</author><guid>https://n8.gay/blog/2021/03/hello-world/</guid><description>
 Today is a new day to think and do.</description></item><item><title>About Nate Gay</title><link>https://n8.gay/about/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><author>email@n8.gay (Nate Gay)</author><guid>https://n8.gay/about/</guid><description>
 &lt;p&gt;Nate is the Flight Software Team Lead at &lt;a href="https://txstspacelab.org"&gt;Texas State University&amp;rsquo;s Space
-Lab&lt;/a&gt;, a contributor to &lt;a href="https://proveskit.com"&gt;PROVES&lt;/a&gt; — the
+Lab&lt;/a&gt;, a contributor to &lt;a href="https://proveskit.com"&gt;PROVES&lt;/a&gt;, the
 Open Source Space Foundation&amp;rsquo;s open-source CubeSat program. He leads the Texas State team
 building &lt;a href="https://github.com/nasa/fprime"&gt;F´ (F Prime)&lt;/a&gt;-based flight software for the
 five-satellite PROVES program, which has three spacecraft on orbit today and two
@@ -16,7 +16,6 @@ standards, and verification strategy his team works to, and mentors the undergra
 engineers who build it.&lt;/p&gt;</description></item><item><title>Attributions</title><link>https://n8.gay/attributions/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><author>email@n8.gay (Nate Gay)</author><guid>https://n8.gay/attributions/</guid><description>
 &lt;p&gt;Thank you to all the creators, friends and family who make this site possible. If I have underattributed or misattributed please let me know by opening a &lt;a href="https://github.com/nateinaction/n8.gay/issues"&gt;github issue&lt;/a&gt;.&lt;/p&gt;
 &lt;p&gt;This site is powered by &lt;a href="https://gohugo.io"&gt;Hugo&lt;/a&gt;.&lt;/p&gt;
-&lt;p&gt;The theme is based off of &lt;a href="https://github.com/panr/hugo-theme-hello-friend"&gt;hello-friend&lt;/a&gt; by &lt;a href="https://twitter.com/panr"&gt;panr&lt;/a&gt;.&lt;/p&gt;
 &lt;p&gt;The &lt;a href="https://commons.wikimedia.org/wiki/File:Emojione_1F6F0.svg"&gt;satellite logo&lt;/a&gt; is based on art from the emojione project and was released under Creative Commons Attribution-Share Alike 4.0 International license.&lt;/p&gt;</description></item><item><title>Nate Gay</title><link>https://n8.gay/cv/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><author>email@n8.gay (Nate Gay)</author><guid>https://n8.gay/cv/</guid><description>
 &lt;h3 id="flight-software-team-lead--sr-staff-software-engineer"&gt;Flight Software Team Lead · Sr. Staff Software Engineer&lt;/h3&gt;
 &lt;p&gt;Software engineer with 9+ years of experience building reliable distributed systems and
