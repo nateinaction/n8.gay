@@ -1,0 +1,13 @@
+{{/*
+  A photo from assets/, resized for phones and desktops, with a caption.
+  Params: src, alt, link (the photo's source page). The caption goes between the tags.
+*/}}
+{{ $photo := resources.Get (.Get "src") }}
+{{ if not $photo }}{{ errorf "photo shortcode: no file %q in assets/ (%s)" (.Get "src") .Position }}{{ else }}
+{{ $small := $photo.Resize "760x webp q80" }}
+{{ $large := $photo.Resize "1520x webp q80" }}
+<figure class="photo">
+  <a href="{{ .Get "link" }}"><img src="{{ $large.RelPermalink }}" srcset="{{ $small.RelPermalink }} 760w, {{ $large.RelPermalink }} 1520w" sizes="(min-width: 800px) 760px, calc(100vw - 40px)" width="{{ $large.Width }}" height="{{ $large.Height }}" loading="lazy" alt="{{ .Get "alt" }}"></a>
+  <figcaption>{{ .Inner | .Page.RenderString }}</figcaption>
+</figure>
+{{ end }}

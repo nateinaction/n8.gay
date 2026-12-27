@@ -11,28 +11,29 @@
 &lt;iframe class="video" width="560" height="315" src="https://www.youtube-nocookie.com/embed/aiLkqOxfJfs" title="YouTube video" loading="lazy" allowfullscreen&gt;&lt;/iframe&gt;
 
 &lt;p&gt;Day 49:&lt;/p&gt;
-&lt;iframe class="video" width="560" height="315" src="https://www.youtube-nocookie.com/embed/eEqXVW3t-pM" title="YouTube video" loading="lazy" allowfullscreen&gt;&lt;/iframe&gt;</description></item><item><title>Hello World</title><link>https://n8.gay/blog/2021/03/hello-world/</link><pubDate>Sat, 06 Mar 2021 04:41:19 -0600</pubDate><author>email@n8.gay (Nate Gay)</author><guid>https://n8.gay/blog/2021/03/hello-world/</guid><description>&lt;p&gt;Today is a new day to think and do.&lt;/p&gt;</description></item><item><title>About Nate Gay</title><link>https://n8.gay/about/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><author>email@n8.gay (Nate Gay)</author><guid>https://n8.gay/about/</guid><description>&lt;p&gt;Nate is the Flight Software Team Lead at &lt;a href="https://txstspacelab.org"&gt;Texas State University&amp;rsquo;s Space
-Lab&lt;/a&gt;, a contributor to &lt;a href="https://proveskit.com"&gt;PROVES&lt;/a&gt;, the
-Open Source Space Foundation&amp;rsquo;s open-source CubeSat program. He leads the Texas State team
-building &lt;a href="https://github.com/nasa/fprime"&gt;F´ (F Prime)&lt;/a&gt;-based flight software for the
-five-satellite PROVES program, which has three spacecraft on orbit today and two
-scheduled for launch in October 2026. He defines the software architecture, coding
-standards, and verification strategy his team works to, and mentors the undergraduate
-engineers who build it.&lt;/p&gt;</description></item><item><title>Attributions</title><link>https://n8.gay/attributions/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><author>email@n8.gay (Nate Gay)</author><guid>https://n8.gay/attributions/</guid><description>&lt;p&gt;Thank you to all the creators, friends and family who make this site possible. If I have underattributed or misattributed please let me know by opening a &lt;a href="https://github.com/nateinaction/n8.gay/issues"&gt;github issue&lt;/a&gt;.&lt;/p&gt;
+&lt;iframe class="video" width="560" height="315" src="https://www.youtube-nocookie.com/embed/eEqXVW3t-pM" title="YouTube video" loading="lazy" allowfullscreen&gt;&lt;/iframe&gt;</description></item><item><title>Hello World</title><link>https://n8.gay/blog/2021/03/hello-world/</link><pubDate>Sat, 06 Mar 2021 04:41:19 -0600</pubDate><author>email@n8.gay (Nate Gay)</author><guid>https://n8.gay/blog/2021/03/hello-world/</guid><description>&lt;p&gt;Today is a new day to think and do.&lt;/p&gt;</description></item><item><title>About Nate Gay</title><link>https://n8.gay/about/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><author>email@n8.gay (Nate Gay)</author><guid>https://n8.gay/about/</guid><description>&lt;p&gt;Nate is a Software Engineer for the &lt;a href="https://github.com/Open-Source-Space-Foundation"&gt;Open Source Space
+Foundation&lt;/a&gt;, where he works on
+&lt;a href="https://github.com/nasa/fprime"&gt;F´ (F Prime)&lt;/a&gt;-based flight software for
+&lt;a href="https://proveskit.com"&gt;PROVES&lt;/a&gt;, its five-satellite open-source CubeSat program. The two
+newest, PROVES-Maia and PROVES-Taygeta, launched in October 2026 and were deployed from
+the International Space Station that December.&lt;/p&gt;
+&lt;p&gt;Before joining the foundation, he led the flight software team at &lt;a href="https://txstspacelab.org"&gt;Texas State
+University&amp;rsquo;s Space Lab&lt;/a&gt;, where he defined the software
+architecture, coding standards, and verification strategy, and mentored the team&amp;rsquo;s
+undergraduate engineers.&lt;/p&gt;</description></item><item><title>Attributions</title><link>https://n8.gay/attributions/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><author>email@n8.gay (Nate Gay)</author><guid>https://n8.gay/attributions/</guid><description>&lt;p&gt;Thank you to all the creators, friends and family who make this site possible. If I have underattributed or misattributed please let me know by opening a &lt;a href="https://github.com/nateinaction/n8.gay/issues"&gt;github issue&lt;/a&gt;.&lt;/p&gt;
 &lt;p&gt;This site is powered by &lt;a href="https://gohugo.io"&gt;Hugo&lt;/a&gt;.&lt;/p&gt;
-&lt;p&gt;The &lt;a href="https://commons.wikimedia.org/wiki/File:Emojione_1F6F0.svg"&gt;satellite logo&lt;/a&gt; is based on art from the emojione project and was released under Creative Commons Attribution-Share Alike 4.0 International license.&lt;/p&gt;</description></item><item><title>Nate Gay</title><link>https://n8.gay/cv/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><author>email@n8.gay (Nate Gay)</author><guid>https://n8.gay/cv/</guid><description>&lt;h3 id="flight-software-team-lead--sr-staff-software-engineer"&gt;Flight Software Team Lead · Sr. Staff Software Engineer&lt;/h3&gt;
+&lt;p&gt;The &lt;a href="https://commons.wikimedia.org/wiki/File:Emojione_1F6F0.svg"&gt;satellite logo&lt;/a&gt; is based on art from the emojione project and was released under Creative Commons Attribution-Share Alike 4.0 International license.&lt;/p&gt;
+&lt;p&gt;The &lt;a href="https://images.nasa.gov/details/iss075e0281794"&gt;photo of PROVES-Maia and PROVES-Taygeta&lt;/a&gt; leaving the International Space Station is by NASA.&lt;/p&gt;</description></item><item><title>Nate Gay</title><link>https://n8.gay/cv/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><author>email@n8.gay (Nate Gay)</author><guid>https://n8.gay/cv/</guid><description>&lt;h3 id="software-engineer-open-source-space-foundation--sr-staff-software-engineer-wp-engine"&gt;Software Engineer, Open Source Space Foundation · Sr. Staff Software Engineer, WP Engine&lt;/h3&gt;
 &lt;p&gt;Software engineer with 9+ years of experience building reliable distributed systems and
 leading technical projects. Based in San Marcos, Texas.
 &lt;a href="mailto:email@n8.gay"&gt;email@n8.gay&lt;/a&gt; ·
 &lt;a href="https://github.com/nateinaction"&gt;github.com/nateinaction&lt;/a&gt; ·
 &lt;a href="https://linkedin.com/in/nate-gay"&gt;linkedin.com/in/nate-gay&lt;/a&gt;&lt;/p&gt;
 &lt;h3 id="experience"&gt;Experience&lt;/h3&gt;
-&lt;h4 id="2023-present---flight-software-team-lead-texas-state-university"&gt;2023-Present - Flight Software Team Lead, Texas State University&lt;/h4&gt;
-&lt;p&gt;Lead the Texas State flight software team contributing F´ (F Prime)-based development to
-the five-satellite PROVES program, an Open Source Space Foundation project, with three
-spacecraft on orbit and two scheduled for launch in October 2026. Define software
-architecture, coding standards, and verification strategy for mission-critical
-components, telemetry handling, and hardware-in-the-loop continuous integration. Mentor
-undergraduate engineers across development, code review, integration, and test
-infrastructure. Developed and tested a radio research payload flown on a high-altitude
-weather balloon mission.&lt;/p&gt;</description></item><item><title>QR code</title><link>https://n8.gay/qr/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><author>email@n8.gay (Nate Gay)</author><guid>https://n8.gay/qr/</guid><description/></item></channel></rss>
+&lt;h4 id="2026-present---software-engineer-open-source-space-foundation"&gt;2026-Present - Software Engineer, Open Source Space Foundation&lt;/h4&gt;
+&lt;p&gt;Contribute to the F´ (F Prime) flight software for PROVES, a five-satellite open-source
+CubeSat program, including hardware-in-the-loop continuous integration, command
+authentication, and framework upgrades. Develop Rust firmware for the USB LoRa radio that
+links a ground station to a PROVES satellite. The two newest satellites,
+PROVES-Maia and PROVES-Taygeta, launched in October 2026 and were deployed from the
+International Space Station that December.&lt;/p&gt;</description></item><item><title>QR code</title><link>https://n8.gay/qr/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><author>email@n8.gay (Nate Gay)</author><guid>https://n8.gay/qr/</guid><description/></item></channel></rss>

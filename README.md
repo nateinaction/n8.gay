@@ -84,5 +84,6 @@ zbarimg -q static/qr.png
 | `assets/satellite/` | Flies the satellite: `simulation.js` is the physics and the faults, `main.js` draws it and takes commands |
 | `layouts/partials/stars.html` | The background stars, matching the ones in the logo |
 | `static/sky.js` | Remembers the stars' brightness between pages, in local storage |
+| `layouts/shortcodes/photo.html` | A captioned photo from `assets/photos/`, resized at build time |
 | `static/style.css` | The whole stylesheet |
 | `public/` | Build output. Committed, because that is what deploys |

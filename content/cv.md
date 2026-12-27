@@ -2,7 +2,7 @@
 title: "Nate Gay"
 ---
 
-### Flight Software Team Lead · Sr. Staff Software Engineer
+### Software Engineer, Open Source Space Foundation · Sr. Staff Software Engineer, WP Engine
 
 Software engineer with 9+ years of experience building reliable distributed systems and
 leading technical projects. Based in San Marcos, Texas.
@@ -12,21 +12,27 @@ leading technical projects. Based in San Marcos, Texas.
 
 ### Experience
 
-#### 2023-Present - Flight Software Team Lead, Texas State University
-Lead the Texas State flight software team contributing F´ (F Prime)-based development to
-the five-satellite PROVES program, an Open Source Space Foundation project, with three
-spacecraft on orbit and two scheduled for launch in October 2026. Define software
-architecture, coding standards, and verification strategy for mission-critical
-components, telemetry handling, and hardware-in-the-loop continuous integration. Mentor
-undergraduate engineers across development, code review, integration, and test
-infrastructure. Developed and tested a radio research payload flown on a high-altitude
-weather balloon mission.
+#### 2026-Present - Software Engineer, Open Source Space Foundation
+Contribute to the F´ (F Prime) flight software for PROVES, a five-satellite open-source
+CubeSat program, including hardware-in-the-loop continuous integration, command
+authentication, and framework upgrades. Develop Rust firmware for the USB LoRa radio that
+links a ground station to a PROVES satellite. The two newest satellites,
+PROVES-Maia and PROVES-Taygeta, launched in October 2026 and were deployed from the
+International Space Station that December.
 
 #### 2024-Present - Sr. Staff Software Engineer, WP Engine
 Lead design and delivery of distributed platforms using Kubernetes and Crossplane,
 enabling product teams to provision and operate infrastructure self-service. Collaborate
 with architecture and SRE teams on standards for multi-cluster, multi-region reliability,
 security, and cost.
+
+#### 2023-2026 - Flight Software Team Lead, Texas State University
+Led the Texas State flight software team contributing F´ (F Prime)-based development to
+PROVES. Defined software architecture, coding standards, and verification strategy for
+mission-critical components, telemetry handling, and hardware-in-the-loop continuous
+integration. Mentored undergraduate engineers across development, code review,
+integration, and test infrastructure. Developed and tested a radio research payload flown
+on a high-altitude weather balloon mission.
 
 #### 2020-2024 - Senior Software Engineer, WP Engine
 Designed high-performance Kubernetes operators in Golang with gRPC APIs orchestrating
