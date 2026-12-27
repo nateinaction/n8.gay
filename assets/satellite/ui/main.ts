@@ -83,7 +83,12 @@ const describeChange = (before: Mission, after: Mission): string | null => {
   if (now.fault !== null && now.fixResult !== was.fixResult && now.fixResult === "failed") {
     return `That was not it. Hint: ${FAULTS[now.fault].hint}.`;
   }
-  return isWaiting(before) && !isWaiting(after) ? "Signal is back. Command received." : null;
+  if (isWaiting(before) && !isWaiting(after)) {
+    return consoleView(after).locked
+      ? "Signal is back. Command received."
+      : "Command sent, but the satellite did not answer.";
+  }
+  return null;
 };
 
 const JET_NAMES = { "-1": "left", 0: "off", 1: "right", stuck: "stuck" } as const;
@@ -197,12 +202,15 @@ const createActions = (view: View, reducedMotion: MediaQueryList, session: Sessi
   };
 
   const causeFault = (): void => {
-    if (hasAlarm(session.read())) {
-      view.message.textContent = "One fault at a time. Fix this one first.";
+    const state = session.read();
+    if (hasAlarm(state)) {
+      view.message.textContent = isFaulted(state)
+        ? "One fault at a time. Fix this one first."
+        : "That is fixed. The satellite is still recovering.";
       return;
     }
     view.message.textContent = "A fault is on its way.";
-    session.write(requestFault(session.read()));
+    session.write(requestFault(state));
     if (!reducedMotion.matches) return;
     // Nothing moves by itself here, so fly on until the ground notices the fault.
     session.advance(watch(skipUntil(watch(session.read(), true), hasAlarm), false));

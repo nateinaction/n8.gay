@@ -730,6 +730,18 @@ describe("safe mode", () => {
     );
     assert.ok(isSafe(run(causeFault("stuckJet", nearlyFull), 1)));
   });
+
+  it("holds an orbit change ordered just before safe mode, and finishes it after repair", () => {
+    const ordered = command(run(causeFault("stuckJet", readyFacing("sun")), 0.1), { orbit: "high" });
+    const aligning = step(ordered);
+    assert.equal(phaseOf(aligning), "align");
+    const held = run(aligning, 10, (s) => assert.ok(!isBurning(s)));
+    assert.ok(isSafe(held));
+    assert.equal(phaseOf(held), "align");
+    const finished = settleOnConsole(tryFix(held, "closeValves"));
+    assert.ok(!isSafe(finished));
+    assert.ok(Math.abs(finished.motion.radius - 160) < 1);
+  });
 });
 
 describe("the ground station's view", () => {

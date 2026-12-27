@@ -105,6 +105,7 @@ const hearRepeat = (ground: Ground, predicted: Orbit): Ground => {
   };
 };
 
+// Keeps `repeatSeconds`, so a hung frame that survives occultation alarms sooner.
 const hearNothing = (world: World, ground: Ground, predicted: Orbit): Ground => {
   const silentSeconds = ground.silentSeconds + STEP;
   const isOverdue = isPredictable(ground) && isInClearView(world, predicted);

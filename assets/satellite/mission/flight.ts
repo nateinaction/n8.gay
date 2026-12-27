@@ -121,7 +121,7 @@ export const step = (state: Mission): Mission => {
   const craft = stepSatellite(WORLD, delivered, trouble.fault);
   const isRepaired = isFaulted(delivered) && trouble.fault === null;
   const schedule = isRepaired ? startCalm(delivered.schedule) : countDown(delivered.schedule);
-  const isInView = hasSignal({ ...delivered, ...craft });
+  const isInView = !isHidden(WORLD, craft.motion.radius, craft.motion.angle);
   const ground = listen(WORLD, delivered.ground, isInView ? transmit(craft, trouble.fault) : null);
   return startDueFault({ ...craft, ground, trouble, schedule });
 };

@@ -705,6 +705,29 @@ describe("when faults start by themselves", () => {
     }
   });
 
+  it("says the satellite did not answer when a queued fix goes out to a dead radio", async () => {
+    const h = await boot({ random: SEEDS.deadRadio });
+    try {
+      h.advanceFrames(2);
+      h.fault.click();
+      fly(h, 3);
+      assert.equal(h.readout()["next"], "Unknown");
+      // Fly until the predicted orbit is behind the planet, so the fix must wait.
+      for (let i = 0; i < 600 && h.readout()["next"] === "Unknown"; i += 1) h.advanceFrames(1, FRAME_MS);
+      assert.notEqual(h.readout()["next"], "Unknown");
+      h.fixButton("switchRadio").click();
+      assert.equal(h.message.textContent, "No signal. The command will go out when the satellite is back in view.");
+      // Once it emerges, the command goes out, still with no answer from the dead transmitter.
+      for (let i = 0; i < 200 && h.message.textContent.startsWith("No signal."); i += 1) h.advanceFrames(1, FRAME_MS);
+      assert.equal(h.message.textContent, "Command sent, but the satellite did not answer.");
+      fly(h, 3);
+      assert.match(h.message.textContent, /^Fixed: the main radio had died\./);
+      assert.equal(h.readout()["signal"], "Locked");
+    } finally {
+      h.cleanup();
+    }
+  });
+
   it("keeps the fixes up while the satellite recovers, and says why", async () => {
     const h = await boot({ random: SEEDS.stuckJet });
     try {
@@ -715,6 +738,8 @@ describe("when faults start by themselves", () => {
       for (let i = 0; i < 100 && !h.message.textContent.startsWith("Fixed"); i += 1) h.advanceFrames(1);
       assert.ok(isBroken(h));
       h.fixButton("reboot").click();
+      assert.equal(h.message.textContent, "That is fixed. The satellite is still recovering.");
+      h.fault.click();
       assert.equal(h.message.textContent, "That is fixed. The satellite is still recovering.");
       fly(h, 10);
       assert.ok(!isBroken(h));
