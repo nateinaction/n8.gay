@@ -56,7 +56,9 @@ a {
     color: inherit;
 }
 
-a:focus-visible {
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 3px;
     border-radius: 4px;
@@ -402,27 +404,42 @@ html::before {
     stroke-dasharray: 2 5;
 }
 
-.orbit__satellite {
-    /* The same ellipse as .orbit__ring, starting at the near right. */
-    offset-path: path("M96 28.3A136 40 0 1 1 -96 -28.3A136 40 0 1 1 96 28.3");
-    offset-rotate: 0deg;
-    offset-anchor: 0 0;
-    transform-origin: 0 0;
-    animation: orbit 24s linear infinite;
-    /* static/sky.js restores the last position through --orbit-seconds. */
-    animation-delay: calc(var(--orbit-seconds, 0) * -1s);
+/* Hidden until assets/satellite/ has put it where the visitor left it. */
+.spacecraft:not([data-placed]) {
+    visibility: hidden;
 }
 
-@keyframes orbit {
-    from { offset-distance: 0%; }
-    to { offset-distance: 100%; }
+@media (scripting: none) {
+    .spacecraft:not([data-placed]) {
+        visibility: visible;
+    }
+}
+
+.spacecraft__flame,
+.spacecraft__jet {
+    opacity: 0;
+    transition: opacity 0.12s;
+}
+
+.spacecraft[data-engine="on"] .spacecraft__flame {
+    opacity: 1;
+    animation: burn 0.18s linear infinite alternate;
+}
+
+.spacecraft[data-jets="left"] .spacecraft__jet--left,
+.spacecraft[data-jets="right"] .spacecraft__jet--right {
+    opacity: 0.85;
+}
+
+@keyframes burn {
+    to { opacity: 0.7; }
 }
 
 .card .card__links {
     display: flex;
     flex-wrap: wrap;
     gap: 0.7rem;
-    margin-bottom: 3.5rem;
+    margin-bottom: 1.5rem;
 }
 
 .card__links a {
@@ -443,8 +460,97 @@ html::before {
     border-color: var(--accent);
 }
 
+/* Fixed columns, so changing values never move anything. */
+.telemetry {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.8rem 1rem;
+    margin: 0;
+    padding: 0.9rem 1.25rem;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--surface);
+}
+
+.telemetry dt {
+    color: var(--color-secondary);
+    font-size: 0.8rem;
+}
+
+.telemetry dd {
+    margin: 0;
+    color: var(--heading);
+    font: 500 1.05rem/1.4 ui-monospace, Menlo, Consolas, monospace;
+}
+
+.telemetry__signal::before {
+    content: "";
+    display: inline-block;
+    width: 0.55em;
+    height: 0.55em;
+    margin-right: 0.5em;
+    border-radius: 50%;
+    background: #5fe0a0;
+}
+
+.telemetry[data-signal="Lost"] .telemetry__signal::before {
+    background: #ff8a7a;
+}
+
+.controls {
+    margin-top: 0.8rem;
+}
+
+.controls summary {
+    /* The minimum touch target. */
+    padding: 0.6rem 0;
+    width: fit-content;
+    color: var(--accent);
+    cursor: pointer;
+}
+
+.controls__group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+}
+
+.controls__label {
+    flex: 0 0 4.5rem;
+    color: var(--color-secondary);
+    font-size: 0.9rem;
+}
+
+.controls button {
+    min-height: 44px;
+    padding: 0 1rem;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--heading);
+    font: inherit;
+    cursor: pointer;
+}
+
+.controls button:hover,
+.controls button[aria-pressed="true"] {
+    border-color: var(--accent);
+}
+
+.controls button[aria-pressed="true"] {
+    background: var(--background-secondary);
+}
+
+/* Room for the reply, so it does not push the page down. */
+.controls__message {
+    min-height: 3.1em;
+    margin: 0.8rem 0 0;
+}
+
 .work {
-    margin-bottom: 3.5rem;
+    margin: 3.5rem 0;
 }
 
 .work__title {
@@ -585,11 +691,14 @@ html::before {
     .card__links a {
         padding: 0 0.9rem;
     }
+
+    .telemetry {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .stars__layer,
-    .orbit__satellite {
+    .stars__layer {
         animation: none;
     }
 

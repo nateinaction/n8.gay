@@ -1,5 +1,5 @@
-// Resume the sky animations where the visitor last left them: the satellite's
-// position, and the brightness of the background stars.
+// Resume the background stars at the brightness the visitor last saw.
+// assets/satellite/ does the same for the satellite.
 //
 // Loaded in <head> without defer, so the saved times are applied before the first
 // paint. The animations themselves are CSS: each property below holds the seconds
@@ -7,7 +7,6 @@
 (() => {
   "use strict";
   const CLOCKS = [
-    { key: "orbit-seconds", property: "--orbit-seconds", selector: ".orbit__satellite" },
     { key: "twinkle-seconds", property: "--twinkle-seconds", selector: ".stars__layer" },
   ];
 
@@ -41,8 +40,7 @@
 
   addEventListener("pagehide", () => {
     for (const { key, selector, start } of clocks) {
-      // Missing when the page has no satellite, or the visitor prefers reduced
-      // motion. The saved time then stays as it was.
+      // Missing when the visitor prefers reduced motion. The saved time then stays as it was.
       const played = document.querySelector(selector)?.getAnimations()[0]?.currentTime;
       if (typeof played === "number") {
         write(key, (start + played / 1000).toFixed(3));
