@@ -109,6 +109,13 @@
     {
       checks = forAll (pkgs: {
         pre-commit = hooksFor pkgs { withGit = false; };
+
+        # Copies only the satellite's scripts, so other edits don't rerun this.
+        simulation = pkgs.runCommand "simulation-tests" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
+          cp ${./assets/satellite}/*.js .
+          node --test
+          touch $out
+        '';
       });
 
       formatter = forAll (pkgs: pkgs.nixfmt);
@@ -124,6 +131,7 @@
               pkgs.cocogitto
               pkgs.gitleaks
               pkgs.hugo
+              pkgs.nodejs # runs the satellite simulation's tests
 
               # QR code for the site, plus the tools to prove it decodes to what
               # we think it does. See docs/contributing.md: a QR nobody can scan

@@ -15,11 +15,19 @@ Without direnv, run `nix develop` to enter the same shell manually.
 
 ## Testing and verification
 
-Run the full check suite (formatting, config checks, workflow lints, spellcheck):
+Run the full check suite (formatting, config checks, workflow lints, spellcheck, satellite simulation):
 
 ```sh
 nix flake check
 ```
+
+To run only the satellite simulation's tests:
+
+```sh
+node --test "assets/satellite/*.test.js"
+```
+
+They cover `simulation.js`, not the page. One of them compares a whole flight with a recording, so it fails on any change to how the satellite flies.
 
 To verify the QR codes decode to the live URL:
 
