@@ -72,6 +72,66 @@ describe("the flight computer", () => {
     assert.ok(!isSafe(flyOn(fullSafe, 0.6, (s) => ({ ...s, wheelLoad: Math.min(1, s.wheelLoad) }))));
   });
 
+  it("expects full wheels to let the satellite drift, but no faster than that", () => {
+    const start = initialFlight({ ...QUIET, wheelLoad: 1 });
+    const full: Sensors = { ...QUIET, wheelLoad: 1, jetsFiring: false, transmitterFailed: false };
+    const { flight, actuators } = fly(WORLD, start, full);
+    assert.ok(!actuators.unload);
+    assert.ok(flight.health.expectedRate < 0 && flight.health.expectedRate > -0.1);
+  });
+
+  const nearlyFull = initialFlight({ ...QUIET, wheelLoad: 0.79 });
+  const unloadsIn = (seconds: number, spoil: (sensors: Sensors, step: number) => Sensors): boolean => {
+    let unloaded = false;
+    flyOn(nearlyFull, seconds, (sensors, i) => {
+      unloaded ||= i > 1 / STEP && sensors.wheelLoad < 0.7;
+      return spoil(sensors, i);
+    });
+    return unloaded;
+  };
+
+  it("unloads in safe mode while the satellite still moves as expected", () => {
+    assert.ok(unloadsIn(10, failed));
+  });
+
+  it("unloads in safe mode before an orbit change, but never during one", () => {
+    const start = initialFlight({ ...QUIET, wheelLoad: 0.9 });
+    const unloadsDuring = (phase: "align" | "firstBurn" | "coast"): boolean => {
+      const flight: Flight = {
+        ...start,
+        targetRadius: 160,
+        maneuver: { phase, direction: 1 },
+        unloading: true,
+        health: { ...start.health, safeMode: true, steadySeconds: 0.5 },
+      };
+      const wheelLoad = start.health.expectedLoad;
+      const sensors: Sensors = { ...QUIET, wheelLoad, jetsFiring: false, transmitterFailed: true };
+      return fly(WORLD, flight, sensors).actuators.unload;
+    };
+    assert.ok(unloadsDuring("align"));
+    assert.ok(!unloadsDuring("firstBurn"));
+    assert.ok(!unloadsDuring("coast"));
+  });
+
+  it("does not fire the jets in safe mode when the satellite moves oddly", () => {
+    let flight = flyOn(nearlyFull, 1, (s) => ({ ...s, attitudeRate: s.attitudeRate + 0.2 }));
+    assert.ok(isSafe(flight));
+    for (let i = 0; i < 20 / STEP; i += 1) {
+      const { expectedLoad, expectedRate } = flight.health;
+      // Good for a moment now and then, which is not enough to trust the jets.
+      const attitudeRate = expectedRate + (i % 60 < 50 ? 0 : 0.2);
+      const next = fly(WORLD, flight, {
+        ...QUIET,
+        wheelLoad: expectedLoad,
+        attitudeRate,
+        jetsFiring: false,
+        transmitterFailed: true,
+      });
+      assert.ok(!next.actuators.unload);
+      ({ flight } = next);
+    }
+  });
+
   it("starts no orbit change in safe mode", () => {
     const safe = flyOn(quiet(), 1, failed);
     assert.equal(flyOn({ ...safe, orbit: "high" }, 5, failed).maneuver.phase, "circular");

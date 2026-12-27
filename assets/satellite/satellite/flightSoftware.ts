@@ -40,6 +40,13 @@ const PULSE = { period: 0.6, on: 0.25 };
 export const DISTURBANCE_LOAD_RATE = 0.012;
 export const BURN_LOAD_RATE = 0.04;
 
+// Full wheels cannot soak up any more, so the disturbance slowly turns the
+// satellite instead.
+const FULL_WHEELS_RATE = -4;
+const SPIN_UP_SECONDS = 1;
+export const spinUp = (from: number, to: number): number => from + ((to - from) * STEP) / SPIN_UP_SECONDS;
+export const driftWithFullWheels = (attitudeRate: number): number => spinUp(attitudeRate, FULL_WHEELS_RATE);
+
 // How far a reading may be from the expected one, and how long the readings must
 // disagree with the current mode before it changes.
 const LOAD_TOLERANCE = (DISTURBANCE_LOAD_RATE / 2) * STEP;
@@ -60,6 +67,9 @@ export type Health = {
   readonly safeMode: boolean;
   // How long the readings have disagreed with the mode.
   readonly doubtSeconds: number;
+  // How long the wheels and the turn rate have done as expected, up to the point
+  // where that is enough to trust them.
+  readonly steadySeconds: number;
   // What the sensors should read next, if everything does as ordered.
   readonly expectedLoad: number;
   readonly expectedRate: number;
@@ -98,6 +108,7 @@ export type Actuators = {
 export const initialHealth = ({ wheelLoad, attitudeRate }: Motion): Health => ({
   safeMode: false,
   doubtSeconds: 0,
+  steadySeconds: 0,
   expectedLoad: Math.min(1, wheelLoad + DISTURBANCE_LOAD_RATE * STEP),
   expectedRate: attitudeRate,
 });
@@ -151,26 +162,35 @@ const pointingError = (world: World, flight: Flight, sensors: Sensors): number =
 
 const clamp = (value: number, limit: number): number => Math.max(-limit, Math.min(limit, value));
 
-// Whether something is wrong with the satellite, as far as the sensors can tell.
-const isOdd = ({ expectedLoad, expectedRate }: Health, sensors: Sensors): boolean => {
+// Whether the wheels or the turn rate do something they were not told to.
+const movesOddly = ({ expectedLoad, expectedRate }: Health, sensors: Sensors): boolean => {
   const loadsOddly = Math.abs(sensors.wheelLoad - expectedLoad) > LOAD_TOLERANCE;
   const turnsOddly = Math.abs(sensors.attitudeRate - expectedRate) > RATE_TOLERANCE;
-  return sensors.transmitterFailed || loadsOddly || turnsOddly;
+  return loadsOddly || turnsOddly;
 };
 
 // Enters safe mode when the readings stay odd, and leaves it when they stay good.
 const checkHealth = (flight: Flight, sensors: Sensors): Flight => {
-  const { health } = flight;
-  if (isOdd(health, sensors) === health.safeMode) return { ...flight, health: { ...health, doubtSeconds: 0 } };
+  const isMovingOddly = movesOddly(flight.health, sensors);
+  const steadySeconds = isMovingOddly ? 0 : Math.min(DOUBT_SECONDS, flight.health.steadySeconds + STEP);
+  const health = { ...flight.health, steadySeconds };
+  if ((isMovingOddly || sensors.transmitterFailed) === health.safeMode)
+    return { ...flight, health: { ...health, doubtSeconds: 0 } };
   const doubtSeconds = health.doubtSeconds + STEP;
   return doubtSeconds < DOUBT_SECONDS
     ? { ...flight, health: { ...health, doubtSeconds } }
     : { ...flight, health: { ...health, safeMode: !health.safeMode, doubtSeconds: 0 } };
 };
 
+// In safe mode the jets may be what is broken, unless the satellite has kept moving
+// as expected. Then the trouble is somewhere else, such as in the radio.
+const trustsJets = ({ safeMode, steadySeconds }: Health): boolean => !safeMode || steadySeconds >= DOUBT_SECONDS;
+
 // The rate at which the satellite should be turning after an order.
-const orderedRate = (turn: Actuators["turn"], { attitudeRate }: Sensors): number =>
-  turn.by === "wheels" ? turn.rate : attitudeRate + turn.jets * JET_ACCELERATION * STEP;
+const orderedRate = (turn: Actuators["turn"], { attitudeRate }: Sensors, areWheelsFull: boolean): number => {
+  if (turn.by === "jets") return attitudeRate + turn.jets * JET_ACCELERATION * STEP;
+  return areWheelsFull ? driftWithFullWheels(attitudeRate) : turn.rate;
+};
 
 type Steering = { readonly flight: Flight; readonly turn: Actuators["turn"] };
 
@@ -271,11 +291,13 @@ const steerOrbit = ({ maneuver, targetRadius }: Flight, { radius }: Sensors): Ac
 export const canUnload = ({ wheelLoad }: { readonly wheelLoad: number }): boolean => wheelLoad > 2 * EMPTY_LOAD;
 
 // The jets take the load off in pulses, against the wheels as they spin down, so
-// the satellite stays on target. Slews and orbit changes go first, and safe mode
-// leaves the jets off.
+// the satellite stays on target. Slews and orbit changes go first, except one that
+// safe mode is holding back.
 const manageWheels = (flight: Flight, sensors: Sensors): { readonly flight: Flight; readonly unload: boolean } => {
-  const isBusy = flight.slewing || flight.maneuver.phase !== "circular";
-  if (isBusy || flight.health.safeMode) return { flight, unload: false };
+  const { phase } = flight.maneuver;
+  const isHeldBack = flight.health.safeMode && phase === "align";
+  const isBusy = flight.slewing || (phase !== "circular" && !isHeldBack);
+  if (isBusy || !trustsJets(flight.health)) return { flight, unload: false };
   if (!flight.unloading) {
     const wanted = flight.unload || sensors.wheelLoad >= FULL_LOAD;
     const unloading = wanted && canUnload(sensors);
@@ -301,12 +323,14 @@ export const fly = (
   const navigated = navigate(world, checkHealth(before, sensors), sensors);
   const steering = steer(world, navigated, sensors);
   const { flight, unload } = manageWheels(steering.flight, sensors);
-  const loadRate = DISTURBANCE_LOAD_RATE + (isBurning(flight) ? BURN_LOAD_RATE : 0) - (unload ? UNLOAD_RATE : 0);
-  const expectedLoad = Math.min(1, sensors.wheelLoad + loadRate * STEP);
+  const orderedLoadRate = (isBurning(flight) ? BURN_LOAD_RATE : 0) - (unload ? UNLOAD_RATE : 0);
+  const orderedLoad = Math.min(1, sensors.wheelLoad + orderedLoadRate * STEP);
+  const expectedLoad = Math.min(1, orderedLoad + DISTURBANCE_LOAD_RATE * STEP);
+  const expectedRate = orderedRate(steering.turn, sensors, orderedLoad >= 1);
   return {
     flight: {
       ...flight,
-      health: { ...flight.health, expectedLoad, expectedRate: orderedRate(steering.turn, sensors) },
+      health: { ...flight.health, expectedLoad, expectedRate },
     },
     actuators: { turn: steering.turn, unload, orbit: steerOrbit(flight, sensors) },
   };

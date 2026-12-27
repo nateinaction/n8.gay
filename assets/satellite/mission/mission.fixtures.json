@@ -97,7 +97,7 @@
       { "status": "nominal", "locked": true, "alarm": false, "shownAngle": 63.375, "attitude": -32.521716819, "wheelLoad": 0.3417 },
       { "status": "safeMode", "locked": true, "alarm": true, "shownAngle": 104.625, "attitude": -2.332734361, "wheelLoad": 0.6717 },
       { "status": "safeMode", "locked": true, "alarm": true, "shownAngle": 239.625, "attitude": -131.921125573, "wheelLoad": 1 },
-      { "status": "nominal", "locked": true, "alarm": false, "shownAngle": 539.625, "attitude": 116.889791388, "wheelLoad": 0.2085 }
+      { "status": "nominal", "locked": true, "alarm": false, "shownAngle": 539.625, "attitude": 116.889791388, "wheelLoad": 0.2107 }
     ],
     "stoppedWheel": [
       { "status": "nominal", "locked": true, "alarm": false, "shownAngle": 63.375, "attitude": -38.252442295, "wheelLoad": 0.3117 },
