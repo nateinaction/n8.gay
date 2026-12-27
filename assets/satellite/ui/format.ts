@@ -18,13 +18,19 @@ const formatSignalChange = (change: ConsoleView["signalChange"]): string => {
 };
 
 export const READOUT_FIELDS = [
-  "orbit", "altitude", "status", "jets", "error", "wheels", "signal", "nextLabel", "next",
+  "orbit",
+  "altitude",
+  "status",
+  "jets",
+  "error",
+  "wheels",
+  "signal",
+  "nextLabel",
+  "next",
 ] as const;
 export type Readout = Readonly<Record<(typeof READOUT_FIELDS)[number], string>>;
 
-export const formatReadout = ({
-  telemetry, orbitNumber, altitude, locked, signalChange,
-}: ConsoleView): Readout => ({
+export const formatReadout = ({ telemetry, orbitNumber, altitude, locked, signalChange }: ConsoleView): Readout => ({
   orbit: String(orbitNumber),
   altitude: `${altitude.toFixed(2)} radii`,
   status: STATUS_TEXT[telemetry.status],

@@ -4,6 +4,11 @@ title = "Nate Gay"
 # Nothing here is tagged or categorized, so skip the empty index pages.
 disableKinds = ["taxonomy", "term"]
 
+# The repo has a root tsconfig.json; Hugo's generated assets/jsconfig.json uses
+# a non-relative "*" path that TypeScript 7 / tsgolint rejects.
+[build]
+noJSConfigInAssets = true
+
 [pagination]
 pagerSize = 5
 

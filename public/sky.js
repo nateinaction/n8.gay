@@ -6,9 +6,7 @@
 // already played, which style.css subtracts from the animation delay.
 (() => {
   "use strict";
-  const CLOCKS = [
-    { key: "twinkle-seconds", property: "--twinkle-seconds", selector: ".stars__layer" },
-  ];
+  const CLOCKS = [{ key: "twinkle-seconds", property: "--twinkle-seconds", selector: ".stars__layer" }];
 
   // Storage throws when the visitor blocks site data. The sky then just starts
   // from the beginning, so there is nothing to report.

@@ -1,11 +1,11 @@
 // The messages that pass between the ground and the satellite. Plain JSON data,
 // and no imports: every other module may depend on this one.
 
-export type OrbitName = "low" | "middle" | "high";
-export type Pointing = "sun" | "planet" | "travel";
+export const ORBIT_NAMES = ["low", "middle", "high"] as const;
+export type OrbitName = (typeof ORBIT_NAMES)[number];
+export const POINTINGS = ["sun", "planet", "travel"] as const;
+export type Pointing = (typeof POINTINGS)[number];
 export type Fix = "closeValves" | "restartWheels" | "reboot" | "switchRadio";
-
-export const POINTINGS: readonly Pointing[] = ["sun", "planet", "travel"];
 
 // Any number of orders at once. A later one replaces an earlier one of its kind.
 export type Command = {

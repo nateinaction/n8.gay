@@ -18,7 +18,8 @@ My project, Won't you be my neighbor WP Engine?, attempted to activate the WP En
 ### Won't You Be My Neighbor? Oatmeal Raisin Cookies
 
 #### Ingredients
-```
+
+```text
 1 cup all purpose flour
 1/2 teaspoon baking soda
 1/8 teaspoon salt
@@ -33,6 +34,7 @@ My project, Won't you be my neighbor WP Engine?, attempted to activate the WP En
 ```
 
 #### Instructions
+
 1. Bring butter to room temperature
 2. Preheat oven to 350 degrees
 3. With an electric mixer, mix butter, sugar, salt, baking soda, cinnamon, banana, applesauce and vanilla into a mixing bowl. Let sit 5 minutes to allow sugar to dissolve
@@ -41,6 +43,6 @@ My project, Won't you be my neighbor WP Engine?, attempted to activate the WP En
 6. Portion dough onto pan with parchment
 7. Bake 8 minutes, pull out of oven and smush slightly to form flatter cookie. Return to oven for 8 minutes.
 
-#### Bonus song:
+#### Bonus song
 
 {{< youtube videoid="ArqXrxKEFT0" >}}

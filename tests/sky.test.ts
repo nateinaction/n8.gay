@@ -7,21 +7,33 @@ import vm from "node:vm";
 
 const SKY_SOURCE = readFileSync(new URL("../static/sky.js", import.meta.url), "utf8");
 
-const runSky = ({ saved = null, playedMs = undefined, storageThrows = false } = {}) => {
-  const store = new Map();
-  if (saved !== null) store.set("twinkle-seconds", saved);
-  const properties = new Map();
-  const listeners = new Map();
+type SkyOptions = {
+  readonly saved?: string | null;
+  readonly playedMs?: number | undefined;
+  readonly storageThrows?: boolean;
+};
 
-  const context = {
+type SkyRun = {
+  readonly properties: Map<string, string>;
+  readonly store: Map<string, string>;
+  readonly triggerPagehide: () => void;
+};
+
+const runSky = ({ saved = null, playedMs, storageThrows = false }: SkyOptions = {}): SkyRun => {
+  const store = new Map<string, string>();
+  if (saved !== null) store.set("twinkle-seconds", saved);
+  const properties = new Map<string, string>();
+  const listeners = new Map<string, (() => void)[]>();
+
+  const context: Record<string, unknown> = {
     Number,
     String,
     localStorage: {
-      getItem: (key) => {
+      getItem: (key: string): string | null => {
         if (storageThrows) throw new Error("storage blocked");
-        return store.has(key) ? store.get(key) : null;
+        return store.get(key) ?? null;
       },
-      setItem: (key, value) => {
+      setItem: (key: string, value: unknown): void => {
         if (storageThrows) throw new Error("storage blocked");
         store.set(key, String(value));
       },
@@ -29,17 +41,19 @@ const runSky = ({ saved = null, playedMs = undefined, storageThrows = false } = 
     document: {
       documentElement: {
         style: {
-          setProperty: (name, value) => properties.set(name, value),
+          setProperty: (name: string, value: string): void => {
+            properties.set(name, value);
+          },
         },
       },
-      querySelector: (selector) => {
+      querySelector: (selector: string) => {
         if (selector !== ".stars__layer") return null;
         return {
           getAnimations: () => (playedMs === undefined ? [] : [{ currentTime: playedMs }]),
         };
       },
     },
-    addEventListener: (type, fn) => {
+    addEventListener: (type: string, fn: () => void): void => {
       const list = listeners.get(type) ?? [];
       list.push(fn);
       listeners.set(type, list);

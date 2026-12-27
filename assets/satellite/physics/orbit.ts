@@ -27,8 +27,14 @@ export const energy = (body: Body, { radius, radialSpeed, momentum }: Orbit): nu
 
 export const angularRate = ({ momentum, radius }: Orbit): number => degrees(momentum / radius ** 2);
 
+export type OrbitShape = {
+  readonly size: number;
+  readonly eccentricity: number;
+  readonly closest: number;
+};
+
 // The orbit the satellite would follow if the engine stayed off.
-export const orbitShape = (body: Body, orbit: Orbit) => {
+export const orbitShape = (body: Body, orbit: Orbit): OrbitShape => {
   const size = orbit.momentum ** 2 / body.gravity;
   const cos = size / orbit.radius - 1;
   const sin = (orbit.radialSpeed * orbit.momentum) / body.gravity;

@@ -3,6 +3,7 @@
     "target": "es2023",
     "lib": ["es2023", "dom", "dom.iterable"],
     "module": "esnext",
+    "moduleDetection": "force",
     "moduleResolution": "bundler",
     "types": [],
     "noEmit": true,
@@ -13,11 +14,13 @@
     "strict": true,
     "exactOptionalPropertyTypes": true,
     "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
     "noImplicitReturns": true,
     "noPropertyAccessFromIndexSignature": true,
     "noUncheckedIndexedAccess": true,
+    "noUncheckedSideEffectImports": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["assets/satellite/**/*.ts"]
+  "include": ["assets/satellite/**/*.ts", "tests/**/*.ts", "tests/node.d.ts"]
 }

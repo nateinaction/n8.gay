@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2023"]
+  },
+  "include": [
+    "assets/satellite/protocol/**/*.ts",
+    "assets/satellite/physics/**/*.ts",
+    "assets/satellite/satellite/**/*.ts",
+    "assets/satellite/ground/**/*.ts",
+    "assets/satellite/mission/**/*.ts"
+  ],
+  "exclude": ["assets/satellite/**/*.test.ts"]
+}

@@ -1,6 +1,6 @@
+import type { Motion } from "../physics/index.ts";
 import type { Command, OrbitName, Pointing } from "../protocol/index.ts";
 import { POINTINGS } from "../protocol/index.ts";
-import type { Motion } from "../physics/index.ts";
 import { type Flight, type Maneuver, ORBITS } from "../satellite/index.ts";
 import { type Mission, initialState, initialTrouble } from "./state.ts";
 
@@ -12,16 +12,21 @@ type Fields = Readonly<Record<string, unknown>>;
 const isFields = (value: unknown): value is Fields =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const isNumber = (value: unknown): value is number => Number.isFinite(value);
+const isBetween = (value: unknown, min: number, max: number): value is number =>
+  isNumber(value) && value >= min && value <= max;
+const isStrictlyBetween = (value: unknown, min: number, max: number): value is number =>
+  isNumber(value) && value > min && value < max;
+const isPositive = (value: unknown): value is number => isNumber(value) && value > 0;
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
+const isJets = (value: unknown): value is -1 | 0 | 1 => value === -1 || value === 0 || value === 1;
 const isOrbit = (value: unknown): value is OrbitName => typeof value === "string" && Object.hasOwn(ORBITS, value);
+const isTargetRadius = (value: unknown): value is number => isNumber(value) && Object.values(ORBITS).includes(value);
 const isPointing = (value: unknown): value is Pointing => POINTINGS.some((name) => name === value);
 
 const parseMotion = (value: unknown): Motion | null => {
   if (!isFields(value)) return null;
   const { radius, radialSpeed, momentum, angle, attitude, attitudeRate, wheelLoad } = value;
-  if (!isNumber(radius) || radius <= 90 || radius >= 200) return null;
-  if (!isNumber(momentum) || momentum <= 0) return null;
-  if (!isNumber(wheelLoad) || wheelLoad < 0 || wheelLoad > 1) return null;
+  if (!isStrictlyBetween(radius, 90, 200) || !isPositive(momentum) || !isBetween(wheelLoad, 0, 1)) return null;
   if (!isNumber(radialSpeed) || !isNumber(angle) || !isNumber(attitude) || !isNumber(attitudeRate)) return null;
   return { radius, radialSpeed, momentum, angle, attitude, attitudeRate, wheelLoad };
 };
@@ -47,8 +52,7 @@ const parseFlight = (value: unknown): Flight | null => {
   const { targetRadius, orbit, pointing, slewing, jets, previousGoal, unload, unloading, unloadSeconds } = value;
   const maneuver = parseManeuver(value["maneuver"]);
   if (maneuver === null || !isOrbit(orbit) || !isPointing(pointing)) return null;
-  if (!isNumber(targetRadius) || !Object.values(ORBITS).includes(targetRadius)) return null;
-  if (jets !== -1 && jets !== 0 && jets !== 1) return null;
+  if (!isTargetRadius(targetRadius) || !isJets(jets)) return null;
   if (!isNumber(previousGoal) || !isNumber(unloadSeconds)) return null;
   if (!isBoolean(slewing) || !isBoolean(unload) || !isBoolean(unloading)) return null;
   return { maneuver, targetRadius, orbit, pointing, slewing, jets, previousGoal, unload, unloading, unloadSeconds };

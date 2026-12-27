@@ -83,6 +83,31 @@
               excludes = publicExclude;
             };
             taplo.enable = true;
+            oxfmt = {
+              enable = true;
+              stages = [ "pre-commit" ];
+              excludes = publicExclude;
+            };
+            oxlint = {
+              enable = true;
+              excludes = publicExclude;
+              extraPackages = [ pkgs.tsgolint ];
+              settings = {
+                typeAware = true;
+                typeCheck = true;
+                denyWarnings = true;
+                reportUnusedDisableDirectivesSeverity = "error";
+                tsconfig = "tsconfig.json";
+                configPath = ".oxlintrc.json";
+              };
+            };
+            rumdl = {
+              enable = true;
+              name = "rumdl";
+              entry = "${pkgs.rumdl}/bin/rumdl check --no-cache";
+              types = [ "markdown" ];
+              excludes = publicExclude;
+            };
           };
           gitOnly = {
             no-commit-to-branch = {
@@ -116,7 +141,12 @@
               root = ./.;
               fileset = pkgs.lib.fileset.unions [
                 ./assets/satellite
-                ./tests/imports.test.js
+                ./tests/imports.test.ts
+                ./tests/node.d.ts
+                ./tests/site.test.ts
+                ./tests/sky.test.ts
+                ./tsconfig.app.json
+                ./tsconfig.core.json
                 ./tsconfig.json
               ];
             };
@@ -131,8 +161,11 @@
             ''
               cd ${src}
               # Hugo and Node.js strip the types without checking them.
-              tsc --project .
-              node --test "assets/satellite/**/*.test.js" tests/imports.test.js
+              # Check pure core without DOM/Node, production without Node, then tests too.
+              tsc --project tsconfig.core.json
+              tsc --project tsconfig.app.json
+              tsc --project tsconfig.json
+              node --test "assets/satellite/**/*.test.ts" tests/imports.test.ts
               touch $out
             '';
 
@@ -142,18 +175,18 @@
               root = ./.;
               fileset = pkgs.lib.fileset.unions [
                 ./static/sky.js
-                ./tests/sky.test.js
+                ./tests/sky.test.ts
               ];
             };
           in
           pkgs.runCommand "sky-tests" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
-            node --test ${src}/tests/sky.test.js
+            node --test ${src}/tests/sky.test.ts
             touch $out
           '';
 
         site =
           let
-            isTestFile = file: file.hasExt "test.js" || file.hasExt "fixtures.json";
+            isTestFile = file: file.hasExt "test.ts" || file.hasExt "fixtures.json";
             siteAssets = pkgs.lib.fileset.difference ./assets (pkgs.lib.fileset.fileFilter isTestFile ./assets);
             src = pkgs.lib.fileset.toSource {
               root = ./.;
@@ -165,7 +198,7 @@
                 ./layouts
                 ./public
                 ./static
-                ./tests/site.test.js
+                ./tests/site.test.ts
                 ./tsconfig.json # Hugo's js.Build reads it, and it changes the output
               ];
             };
@@ -181,7 +214,7 @@
               cp -r ${src} "$TMPDIR/src"
               chmod -R u+w "$TMPDIR/src"
               hugo --source "$TMPDIR/src" --destination "$TMPDIR/site" --cacheDir "$TMPDIR/hugo-cache" --noBuildLock --minify
-              SITE_DIR="$TMPDIR/site" node --test "$TMPDIR/src/tests/site.test.js"
+              SITE_DIR="$TMPDIR/site" node --test "$TMPDIR/src/tests/site.test.ts"
 
               # Cloudflare serves the committed public/, so it has to match this
               # build. Resized images are compared by name only: the name hashes
@@ -211,6 +244,10 @@
               pkgs.gitleaks
               pkgs.hugo
               pkgs.nodejs # runs the satellite, sky, and site tests
+              pkgs.oxfmt # formats JS and TS
+              pkgs.oxlint # lints JS and TS
+              pkgs.rumdl # lints Markdown
+              pkgs.tsgolint # type-aware backend for oxlint
               pkgs.typescript # checks the satellite's types
 
               # QR code for the site, plus the tools to prove it decodes to what

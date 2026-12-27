@@ -43,7 +43,7 @@ export const consoleView = (state: Mission): ConsoleView => {
     orbitNumber: Math.floor((telemetry.angle - START_ANGLE) / 360) + 1,
     altitude: (telemetry.radius - WORLD.planet.radius) / WORLD.planet.radius,
     locked: heldFrame !== null || (hasSignal(state) && !dead),
-    signalChange: dead ? "unknown" : secondsToSignalChange(WORLD, telemetry) ?? "never",
+    signalChange: dead ? "unknown" : (secondsToSignalChange(WORLD, telemetry) ?? "never"),
   };
 };
 

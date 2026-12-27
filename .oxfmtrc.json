@@ -1,0 +1,18 @@
+{
+  "printWidth": 120,
+  "sortImports": {},
+  "ignorePatterns": [
+    "public/**",
+    "layouts/**",
+    "content/**",
+    "docs/**",
+    "static/*.css",
+    "static/*.webmanifest",
+    ".github/**",
+    "**/*.json",
+    "*.md",
+    "*.toml",
+    "*.yaml",
+    "*.yml"
+  ]
+}

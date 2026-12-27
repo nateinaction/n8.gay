@@ -1,8 +1,17 @@
 // The flight computer: modes, pointing and burns. It must never learn which fault
 // has been injected, only whether it is in safe mode.
 import {
-  type Motion, STEP, type World, degrees, energy, orbitShape, project, stepCircular, stepFree,
-  velocityInView, wrap,
+  type Motion,
+  STEP,
+  type World,
+  degrees,
+  energy,
+  orbitShape,
+  project,
+  stepCircular,
+  stepFree,
+  velocityInView,
+  wrap,
 } from "../physics/index.ts";
 import type { OrbitName, Pointing, Status } from "../protocol/index.ts";
 

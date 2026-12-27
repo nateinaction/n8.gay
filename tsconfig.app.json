@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["assets/satellite/**/*.ts"],
+  "exclude": ["assets/satellite/**/*.test.ts"]
+}
