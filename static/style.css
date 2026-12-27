@@ -510,6 +510,11 @@ html::before {
     cursor: pointer;
 }
 
+/* Wide screens show the readout and the controls together: nothing to go back to. */
+.controls__close {
+    display: none;
+}
+
 .controls__group {
     display: flex;
     flex-wrap: wrap;
@@ -723,8 +728,95 @@ html::before {
         padding: 0 0.9rem;
     }
 
+    /* One box with two views. The button along its bottom edge swaps the readout
+       for the controls, so commanding does not mean scrolling. */
+    .console {
+        position: relative;
+        border: 1px solid var(--border-color);
+        border-radius: 12px;
+        background: var(--surface);
+    }
+
     .telemetry {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding: 0.9rem 1rem;
+        border: 0;
+        background: none;
+    }
+
+    .console:has(.controls[open]) .telemetry {
+        display: none;
+    }
+
+    .controls {
+        margin: 0;
+    }
+
+    .controls summary {
+        width: auto;
+        border-top: 1px solid var(--border-color);
+        list-style: none;
+        text-align: center;
+    }
+
+    .controls summary::-webkit-details-marker {
+        display: none;
+    }
+
+    /* As tall as the readout, so the button stays under the visitor's thumb. */
+    .controls[open] {
+        min-height: 285px;
+        padding: 0.6rem 1rem 3.4rem;
+    }
+
+    .controls[open] summary {
+        position: absolute;
+        inset: auto 0 0;
+    }
+
+    .controls[open] .controls__open {
+        display: none;
+    }
+
+    .controls[open] .controls__close {
+        display: inline;
+    }
+
+    .controls__message {
+        font-size: 0.95rem;
+        line-height: 1.4;
+    }
+
+    .controls__panel--flight {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-content: start;
+    }
+
+    .controls__panel--flight .controls__group:nth-child(-n + 2) {
+        width: 100%;
+    }
+
+    .controls__group--trouble .controls__label {
+        display: none;
+    }
+
+    .controls__label {
+        flex-basis: 3.75rem;
+    }
+
+    .controls__panel--repair .controls__label {
+        flex-basis: 100%;
+    }
+
+    /* Tight enough for each row to fit on a 360px screen. */
+    .controls__group {
+        gap: 0.5rem 0.4rem;
+    }
+
+    .controls button {
+        padding: 0 0.6rem;
     }
 }
 
