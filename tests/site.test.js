@@ -6,6 +6,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { FAULTS, ORBITS, POINTINGS, initialState, telemetry } from "../assets/satellite/simulation.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SITE_DIR = path.resolve(REPO_ROOT, process.env.SITE_DIR ?? "public");
@@ -25,6 +26,25 @@ const walkFiles = (dir, maxDepth = 8) => {
   }
   return out;
 };
+
+// Every opening tag's attributes. Enough for Hugo's own minified output, where
+// quotes are optional; not a general HTML parser.
+const parseElements = (html) =>
+  [...html.matchAll(/<[a-z][\w-]*((?:\s+[\w:-]+(?:=(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*)\s*\/?>/gi)].map(([, attributes]) =>
+    Object.fromEntries(
+      [...attributes.matchAll(/([\w:-]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)].map(
+        ([, name, double, single, bare]) => [name, double ?? single ?? bare ?? ""],
+      ),
+    ),
+  );
+
+// The blog list and all its further pages, however many there are.
+const readBlogListing = () =>
+  walkFiles(path.join(SITE_DIR, "blog/page"))
+    .filter((file) => file.endsWith(".html"))
+    .map((file) => readFileSync(file, "utf8"))
+    .concat(readSiteFile("blog/index.html"))
+    .join("\n");
 
 // Extracts published vs draft blog post paths from content/blog/**/*.md.
 const readBlogManifest = () => {
@@ -100,7 +120,7 @@ describe("built site routes and assets", () => {
     assert.ok(published.length > 0, "expected published blog posts");
     const sitemap = readSiteFile("sitemap.xml");
     const feed = readSiteFile("blog/index.xml");
-    const blogPages = readSiteFile("blog/index.html") + readSiteFile("blog/page/2/index.html");
+    const blogPages = readBlogListing();
 
     for (const slug of published) {
       const route = `/blog/${slug}/`;
@@ -132,7 +152,9 @@ describe("homepage contract", () => {
   const html = readSiteFile("index.html");
 
   it("includes metadata, CSP, hashed assets, and contact links", () => {
-    assert.ok(html.includes("<title>Nate Gay | Flight software engineer</title>"));
+    const config = readFileSync(path.join(REPO_ROOT, "config.toml"), "utf8");
+    const setting = (name) => config.match(new RegExp(`^${name} = "([^"]*)"$`, "m"))?.[1];
+    assert.ok(html.includes(`<title>${setting("title")} | ${setting("subtitle")}</title>`));
     assert.ok(html.includes(`rel=canonical href=${SITE_ORIGIN}/`) || html.includes(`rel="canonical" href="${SITE_ORIGIN}/"`));
     assert.ok(html.includes("Content-Security-Policy"));
     assert.match(html, /style\.css\?v=[a-f0-9]+/);
@@ -147,37 +169,24 @@ describe("homepage contract", () => {
   });
 
   it("renders every DOM hook required by assets/satellite/main.js", () => {
-    const requiredTokens = [
-      "spacecraft",
-      "orbit__far",
-      "orbit__near",
-      "orbit__ring",
-      "telemetry",
-      "controls__unload",
-      "controls__fault",
-      "controls__panel--flight",
-      "controls__panel--repair",
-      "controls__message",
-      "data-field=orbit",
-      "data-field=altitude",
-      "data-field=status",
-      "data-field=jets",
-      "data-field=error",
-      "data-field=wheels",
-      "data-field=signal",
-      "data-field=nextLabel",
-      "data-field=next",
-      "data-command=pointing",
-      "data-command=orbit",
-      "data-fix=closeValves",
-      "data-fix=restartWheels",
-      "data-fix=reboot",
-      "data-fix=switchRadio",
-    ];
-    for (const token of requiredTokens) {
-      const quoted = token.replace(/=(\w+)$/, '="$1"');
-      assert.ok(html.includes(token) || html.includes(quoted), `homepage missing satellite hook ${token}`);
+    const elements = parseElements(html);
+    const withClass = (name) => elements.filter((el) => (el.class ?? "").split(/\s+/).includes(name));
+    const valuesOf = (attribute) => elements.map((el) => el[attribute]).filter((value) => value !== undefined);
+    const choices = (name) => elements.filter((el) => el["data-command"] === name).map((el) => el.value);
+
+    for (const name of [
+      "spacecraft", "orbit__far", "orbit__near", "telemetry", "controls", "controls__unload",
+      "controls__fault", "controls__panel--flight", "controls__panel--repair", "controls__message",
+    ]) {
+      assert.equal(withClass(name).length, 1, `homepage needs one element with class ${name}`);
     }
+    assert.equal(withClass("orbit__ring").length, 2);
+
+    assert.deepEqual(valuesOf("data-field").sort(), Object.keys(telemetry(initialState())).sort());
+    assert.deepEqual(valuesOf("data-fix").sort(), Object.values(FAULTS).map(({ fix }) => fix).sort());
+    assert.deepEqual([...new Set(valuesOf("data-command"))].sort(), ["orbit", "pointing"]);
+    assert.deepEqual(choices("orbit").sort(), Object.keys(ORBITS).sort());
+    assert.deepEqual(choices("pointing").sort(), [...POINTINGS].sort());
   });
 
   it("renders every project and upstream PR from data/work.toml", () => {

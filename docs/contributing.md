@@ -30,6 +30,7 @@ node --test "assets/satellite/*.test.js" "tests/*.test.js"
 - `assets/satellite/simulation.test.js` covers `simulation.js` using shared JSON fixtures (`simulation.fixtures.json`), including a two-minute recorded flight that fails on any change to how the satellite flies.
 - `assets/satellite/main.test.js` and `tests/sky.test.js` cover DOM/control/storage behavior in `main.js` and `static/sky.js`.
 - `tests/site.test.js` verifies routes, blog posts, `data/work.toml`, satellite DOM hooks, and local assets against `public/` (or `SITE_DIR` in `nix flake check`).
+- `nix flake check` also builds the site and fails if the committed `public/` differs from that build.
 
 To verify the QR codes decode to the live URL:
 

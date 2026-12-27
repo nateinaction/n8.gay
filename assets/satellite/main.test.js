@@ -75,7 +75,7 @@ const createStorage = ({ initial = {}, throws = false } = {}) => {
   };
 };
 
-const createHarness = ({ reducedMotion = false, initialStorage = {}, storageThrows = false, omitSelector = null } = {}) => {
+const createHarness = ({ reducedMotion = false, initialStorage = {}, storageThrows = false, omitSelector = null, random = null } = {}) => {
   const doc = { activeElement: null };
   const craft = createElement(doc);
   const far = createElement(doc);
@@ -151,6 +151,17 @@ const createHarness = ({ reducedMotion = false, initialStorage = {}, storageThro
     for (const fn of windowListeners.get("pagehide") ?? []) fn();
   };
 
+  const setReducedMotion = (matches) => {
+    media.matches = matches;
+    for (const fn of mediaListeners) fn();
+  };
+
+  // The simulation's state, read the way a reload would: through storage.
+  const savedState = () => {
+    triggerPagehide();
+    return JSON.parse(storage.store.get("satellite"));
+  };
+
   const readout = () => Object.fromEntries(fields.map((f) => [f.dataset.field, f.textContent]));
   const choiceButton = (cmd, value) => choices.find((b) => b.dataset.command === cmd && b.value === value);
   const fixButton = (fix) => fixes.find((b) => b.dataset.fix === fix);
@@ -158,7 +169,7 @@ const createHarness = ({ reducedMotion = false, initialStorage = {}, storageThro
   return {
     doc, craft, far, near, rings, panel, fields, controls, flightPanel, repairPanel,
     choices, unload, fault, fixes, message, storage, media,
-    advanceFrames, triggerPagehide, readout, choiceButton, fixButton,
+    advanceFrames, triggerPagehide, setReducedMotion, savedState, readout, choiceButton, fixButton,
     install: () => {
       const saved = {
         document: globalThis.document,
@@ -167,6 +178,8 @@ const createHarness = ({ reducedMotion = false, initialStorage = {}, storageThro
         requestAnimationFrame: globalThis.requestAnimationFrame,
         addEventListener: globalThis.addEventListener,
       };
+      const savedRandom = Math.random;
+      if (random !== null) Math.random = () => random;
       globalThis.document = doc;
       globalThis.localStorage = storage;
       globalThis.matchMedia = () => media;
@@ -180,6 +193,7 @@ const createHarness = ({ reducedMotion = false, initialStorage = {}, storageThro
         windowListeners.set(type, list);
       };
       return () => {
+        Math.random = savedRandom;
         for (const [key, val] of Object.entries(saved)) {
           if (val === undefined) delete globalThis[key];
           else globalThis[key] = val;
@@ -373,10 +387,157 @@ describe("satellite page controller (main.js)", () => {
     }
   });
 
+  it("ignores the time a background tab spent without frames", async () => {
+    const h = await boot();
+    try {
+      h.advanceFrames(1);
+      const before = h.savedState().angle;
+      h.advanceFrames(1, 60_000);
+      const moved = h.savedState().angle - before;
+      assert.ok(moved > 0 && moved < 5, `moved ${moved} degrees in one frame`);
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it("stops and starts moving with the visitor's motion preference", async () => {
+    const h = await boot();
+    try {
+      h.setReducedMotion(true);
+      h.advanceFrames(2);
+      assert.equal(h.readout().next, "Paused");
+      const still = h.craft.getAttribute("transform");
+      h.advanceFrames(20);
+      assert.equal(h.craft.getAttribute("transform"), still);
+
+      h.setReducedMotion(false);
+      h.advanceFrames(20);
+      assert.notEqual(h.craft.getAttribute("transform"), still);
+      assert.notEqual(h.readout().next, "Paused");
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it("fires the jets on the side the simulation says", async () => {
+    const h = await boot();
+    try {
+      const seen = new Set();
+      h.choiceButton("pointing", "planet").click();
+      for (let i = 0; i < 400; i += 1) {
+        h.advanceFrames(1, 10);
+        const side = { "-1": "left", 0: "off", 1: "right" }[h.savedState().jets];
+        assert.equal(h.craft.dataset.jets, side);
+        seen.add(side);
+      }
+      assert.deepEqual([...seen].sort(), ["left", "off", "right"]);
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it("redraws both rings when the orbit changes", async () => {
+    const h = await boot({ reducedMotion: true });
+    try {
+      const before = h.rings[0].getAttribute("d");
+      h.choiceButton("orbit", "low").click();
+      const after = h.rings[0].getAttribute("d");
+      assert.notEqual(after, before);
+      assert.equal(h.rings[1].getAttribute("d"), after);
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it("leaves focus alone when it was not in the panel that closes", async () => {
+    const h = await boot({ reducedMotion: true });
+    try {
+      h.fault.click();
+      assert.equal(h.repairPanel.inert, false);
+      assert.equal(h.repairPanel.focusCount, 0);
+    } finally {
+      h.cleanup();
+    }
+  });
+
   it("fails loudly if a required page element is missing", async () => {
     await assert.rejects(
       () => boot({ omitSelector: ".spacecraft" }),
       /satellite: \.spacecraft is missing from the page/,
     );
+  });
+});
+
+describe("when faults start by themselves", () => {
+  const FRAME_MS = 50;
+  // A fault that is due still waits for quiet flight with a signal.
+  const MAX_WAIT_SECONDS = 60;
+
+  const fly = (h, seconds) => h.advanceFrames(Math.round((seconds * 1000) / FRAME_MS), FRAME_MS);
+  const isBroken = (h) => !h.repairPanel.inert;
+  const waitForFault = (h) => {
+    for (let i = 0; i < MAX_WAIT_SECONDS && !isBroken(h); i += 1) fly(h, 1);
+    assert.ok(isBroken(h), `no fault within ${MAX_WAIT_SECONDS} s of when it was due`);
+    return h.savedState().fault;
+  };
+
+  it("never do before the visitor sends a command", async () => {
+    const h = await boot({ random: 0 });
+    try {
+      fly(h, 300);
+      assert.ok(!isBroken(h));
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  for (const { random, least } of [{ random: 0, least: 50 }, { random: 0.99, least: 99 }]) {
+    it(`leave at least ${least} s of calm after a command when the draw is ${random}`, async () => {
+      const h = await boot({ random });
+      try {
+        h.choiceButton("pointing", "planet").click();
+        fly(h, least - 1);
+        assert.ok(!isBroken(h));
+        waitForFault(h);
+      } finally {
+        h.cleanup();
+      }
+    });
+  }
+
+  it("wait while the controls are closed", async () => {
+    const h = await boot({ random: 0 });
+    try {
+      h.choiceButton("pointing", "planet").click();
+      h.controls.open = false;
+      fly(h, 200);
+      assert.ok(!isBroken(h));
+      h.controls.open = true;
+      fly(h, 49);
+      assert.ok(!isBroken(h));
+      waitForFault(h);
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it("follow a repair after a new calm, with a different fault", async () => {
+    // The same draw every time would pick the same fault, if that were allowed.
+    const h = await boot({ random: 0 });
+    try {
+      h.choiceButton("pointing", "planet").click();
+      const first = waitForFault(h);
+      assert.equal(first, "stuckJet");
+      assert.equal(h.craft.dataset.jets, "stuck");
+
+      h.fixButton(FAULTS[first].fix).click();
+      for (let i = 0; i < MAX_WAIT_SECONDS && isBroken(h); i += 1) fly(h, 1);
+      assert.ok(!isBroken(h));
+      fly(h, 48);
+      assert.ok(!isBroken(h));
+      assert.notEqual(waitForFault(h), first);
+    } finally {
+      h.cleanup();
+    }
   });
 });

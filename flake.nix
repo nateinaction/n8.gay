@@ -161,6 +161,7 @@
                 ./content
                 ./data
                 ./layouts
+                ./public
                 ./static
                 ./tests/site.test.js
               ];
@@ -178,6 +179,17 @@
               chmod -R u+w "$TMPDIR/src"
               hugo --source "$TMPDIR/src" --destination "$TMPDIR/site" --cacheDir "$TMPDIR/hugo-cache" --noBuildLock --minify
               SITE_DIR="$TMPDIR/site" node --test "$TMPDIR/src/tests/site.test.js"
+
+              # Cloudflare serves the committed public/, so it has to match this
+              # build. Resized images are compared by name only: the name hashes
+              # their source and settings, and the bytes may vary by platform.
+              cd "$TMPDIR"
+              (cd site && find . -type f | sort) > built-files
+              (cd src/public && find . -type f | sort) > committed-files
+              if ! diff committed-files built-files || ! diff -r -x '*_hu_*' src/public site; then
+                echo "public/ is out of date. Run: hugo --cleanDestinationDir --minify" >&2
+                exit 1
+              fi
               touch $out
             '';
       });
