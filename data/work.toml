@@ -1,0 +1,70 @@
+# Homepage GitHub section, rendered by layouts/index.html.
+# PR counts are rounded down, so they stay true as more merge.
+
+[[projects]]
+name = "PROVES Core Reference"
+owner = "Open Source Space Foundation"
+url = "https://github.com/Open-Source-Space-Foundation/proves-core-reference"
+language = "C++"
+note = "60+ merged PRs"
+summary = "F Prime flight software for PROVES Kit CubeSats, running on Zephyr. I work on hardware-in-the-loop CI, command authentication, and framework upgrades."
+
+[[projects]]
+name = "Ground Radio Controller"
+owner = "Open Source Space Foundation"
+url = "https://github.com/Open-Source-Space-Foundation/ground-radio-controller"
+language = "Rust"
+note = "40+ merged PRs"
+summary = "Firmware for the USB LoRa radio that links a ground station to a PROVES satellite. Built on Embassy, with signed updates and a hardware test bench."
+
+[[projects]]
+name = "PROVES CI OS"
+owner = "Open Source Space Foundation"
+url = "https://github.com/Open-Source-Space-Foundation/proves-ci-os"
+language = "Go"
+note = "10+ merged PRs"
+summary = "An immutable, signed Linux image that turns a machine into a flight software CI runner. Updates itself weekly and rolls back with one command."
+
+[[projects]]
+name = "PySquared"
+owner = "PROVES Kit"
+url = "https://github.com/proveskit/pysquared"
+language = "Python"
+note = "50 merged PRs"
+summary = "A CircuitPython flight software library for CubeSats, with modular hardware drivers, type-checked interfaces, and structured logging."
+
+[[projects]]
+name = "Zebra Puzzle"
+owner = "nateinaction"
+url = "https://github.com/nateinaction/Zebra-Puzzle"
+language = "Rust"
+note = "Personal project"
+summary = "Einstein's logic puzzle in Rust and WebAssembly. Every board has exactly one solution and never needs a guess. Plays offline, in six languages."
+
+[[projects]]
+name = "Frequent Traveler"
+owner = "nateinaction"
+url = "https://github.com/nateinaction/frequent-traveler-watchface"
+language = "JavaScript"
+note = "Personal project"
+summary = "A Pebble watchface for people who live across time zones. Each zone is a color band, ordered east to west, with local time on top."
+
+[[upstream]]
+repo = "adafruit/circuitpython"
+url = "https://github.com/adafruit/circuitpython/pull/10127"
+summary = "Added the PROVES Kit RP2040 v4 board"
+
+[[upstream]]
+repo = "nasa/fprime-gds"
+url = "https://github.com/nasa/fprime-gds/pull/281"
+summary = "Added sequence uplink to the integration test API"
+
+[[upstream]]
+repo = "fprime-zephyr"
+url = "https://github.com/Open-Source-Space-Foundation/fprime-zephyr/pull/27"
+summary = "Added support for F Prime 4.3.0"
+
+[[upstream]]
+repo = "crossplane-contrib/provider-upjet-gcp"
+url = "https://github.com/crossplane-contrib/provider-upjet-gcp/pull/999"
+summary = "Moved the Go module path to v3"

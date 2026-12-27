@@ -37,7 +37,7 @@ theme = "hello-friend"
 
     # These are read by the theme as .Site.Params.*, so they have to live under
     # [languages.en.params]. Modern Hugo no longer promotes arbitrary keys set
-    # directly on [languages.en] into Params — they silently resolve to empty,
+    # directly on [languages.en] into Params: they silently resolve to empty,
     # which is how the meta description ended up blank.
     [languages.en.params]
       subtitle = "Flight software engineer"

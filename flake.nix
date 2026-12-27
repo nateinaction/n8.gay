@@ -25,7 +25,7 @@
           ];
 
           shellHook = ''
-            echo "$(hugo version | cut -d'+' -f1) — n8.gay"
+            echo "$(hugo version | cut -d'+' -f1): n8.gay"
             echo "  hugo server   live preview at http://localhost:1313"
             echo "  hugo          build into public/"
             echo ""

@@ -9,20 +9,96 @@
 }
 
 body.dark-theme {
-    /* Theme default (#73747b) is 3.08:1 on this background, below the 4.5:1
-       AA minimum for normal text. This holds ~5.2:1. */
-    --color-secondary: #9a9ba3;
+    /* Every text color here clears 4.5:1 on --background and --surface. */
+    --color: #b4b7cb;
+    --color-secondary: #9a9db5;
+    --background: #080a18;
+    --background-secondary: #1a1e38;
+    --header: #0d1024;
+    --border-color: #2a2f52;
+    --surface: #10142b;
+    --star-mask: linear-gradient(90deg, #000 calc(50% - 520px), rgba(0, 0, 0, 0.4) calc(50% - 380px), rgba(0, 0, 0, 0.4) calc(50% + 380px), #000 calc(50% + 520px));
 
-    /* Darker page background, shifted down the same amount as the theme
-       default so header/card/code surfaces stay layered the same way. */
-    --background: #1a1b1e;
-    --background-secondary: #2c2e33;
-    --header: #16171a;
+    /* The base #2337c6 is ~2:1 on this background. Same hue, lightened. */
+    --accent: #8c9cff;
+    color-scheme: dark;
+}
 
-    /* The base #2337c6 is ~2:1 against this background, below the 3:1 floor
-       for UI components and well under 4.5:1 for text. Same hue, lightened
-       until it clears both. */
-    --accent: #6b7ff0;
+body.dark-theme :is(h1, h2, h3, h4) {
+    color: #fff;
+}
+
+/* Nebula glow, fixed to the viewport so it sits in the same place on every page
+   whatever the page height: over the About/CV menu and flowing off to the
+   right, then halfway down on the left. The menu's center is ~335px right of
+   the middle, or the hamburger near the right edge on phones. */
+html::before {
+    --menu-x: min(50% + 335px, 100% - 2rem);
+
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+        radial-gradient(22rem 14rem at var(--menu-x) 42px, rgba(110, 88, 230, 0.3), transparent 70%),
+        radial-gradient(55rem 32rem at calc(var(--menu-x) + 18rem) 60px, rgba(84, 72, 200, 0.32), transparent 70%),
+        radial-gradient(50rem 32rem at -8rem 50%, rgba(56, 56, 200, 0.26), transparent 70%);
+}
+
+/* Two star layers behind everything. Tile sizes differ so the repeat does not
+   line up, and only the near layer twinkles. The mask dims the stars behind the
+   text column so they do not read as punctuation. */
+body::before,
+body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    -webkit-mask-image: var(--star-mask);
+    mask-image: var(--star-mask);
+}
+
+body::before {
+    background: url("img/stars-far.svg");
+}
+
+body::after {
+    background: url("img/stars-near.svg");
+    animation: twinkle 6s ease-in-out infinite;
+}
+
+@keyframes twinkle {
+    50% { opacity: 0.35; }
+}
+
+/* System fonts only. The theme asks for Inter first but never ships it, so a
+   browser that gets Inter from elsewhere draws the fallback and then reflows. */
+body {
+    font-family: -apple-system, BlinkMacSystemFont, Roboto, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+.header {
+    background: transparent;
+}
+
+/* Settle the menu before main.js runs, so nothing in the header moves when it
+   does. 685px is the first width main.js treats as desktop. */
+@media (min-width: 685px) {
+    .menu-trigger {
+        display: none;
+    }
+
+    .menu.hidden {
+        display: block;
+    }
+}
+
+a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 4px;
 }
 
 .logo__cursor {
@@ -35,89 +111,230 @@ body.dark-theme {
 }
 
 /* ---------------------------------------------------------------------------
-   Contact card (homepage, layouts/index.html)
+   Homepage (layouts/index.html)
 
    Sized for a phone first: nearly everyone arrives here from a camera pointed
-   at a QR code, so the primary action has to be reachable without scrolling
+   at a QR code, so the contact links have to be reachable without scrolling
    and comfortably tappable.
    --------------------------------------------------------------------------- */
 
+.card {
+    width: 800px;
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 20px;
+    text-align: left;
+}
+
+/* The planet hangs off the right edge on phones. */
+.container {
+    overflow-x: clip;
+}
+
+.card ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.hero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.8rem;
+}
+
+.hero__text {
+    position: relative;
+    z-index: 1;
+}
+
 .card__name {
-    margin: 0 0 0.4rem;
-    font-size: 2.2rem;
-    line-height: 1.15;
+    margin: 0 0 1.2rem;
+    font-size: clamp(2.6rem, 9vw, 4rem);
+    line-height: 1.05;
+    letter-spacing: -0.03em;
     color: #fff;
 }
 
 .card__role {
-    margin: 0 0 1.6rem;
-    font-size: 1.05rem;
-    line-height: 1.6;
-    color: #a9a9b3;
+    margin: 0 0 0.8rem;
+    line-height: 1.5;
 }
 
-.card__actions {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    margin-bottom: 1.4rem;
-}
-
-.btn {
+.card__role strong {
     display: block;
-    padding: 0.9rem 1.25rem;
-    border: 1px solid #4a4b50;
-    border-radius: 6px;
-    background: transparent;
-    color: #fff;
-    font-size: 1.05rem;
-    font-weight: 500;
-    text-align: center;
-    text-decoration: none;
-    /* Comfortably above the 44px minimum touch target. */
-    min-height: 44px;
-    box-sizing: border-box;
-}
-
-.btn:hover,
-.btn:focus {
-    border-color: var(--accent);
     color: #fff;
 }
 
-.card__links {
-    margin: 0 0 2.2rem;
-    font-size: 1rem;
-    line-height: 1.9;
-    word-break: break-word;
-}
-
-.card__links a,
-.card__content a {
+.card__role a,
+.card__content a,
+.work a {
     color: var(--accent);
 }
 
-.card__sep {
-    margin: 0 0.4rem;
-    color: #4a4b50;
+.orbit {
+    flex: 0 1 340px;
+    min-width: 0;
+    overflow: visible;
 }
 
-.card__content {
-    border-top: 1px solid #3a3b40;
-    padding-top: 1.6rem;
+.orbit__ring {
+    fill: none;
+    stroke: #8c9cff;
+    stroke-opacity: 0.45;
+    stroke-dasharray: 2 5;
+}
+
+.orbit__satellite {
+    /* The same ellipse as .orbit__ring, starting at the near right. */
+    offset-path: path("M96 28.3A136 40 0 1 1 -96 -28.3A136 40 0 1 1 96 28.3");
+    offset-rotate: 0deg;
+    offset-anchor: 0 0;
+    transform-origin: 0 0;
+    animation: orbit 24s linear infinite;
+    /* static/orbit.js restores the last position through --orbit-progress. */
+    animation-delay: calc(var(--orbit-progress, 0) * -24s);
+}
+
+@keyframes orbit {
+    from { offset-distance: 0%; }
+    to { offset-distance: 100%; }
+}
+
+.card .card__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.7rem;
+    margin-bottom: 3.5rem;
+}
+
+.card__links a {
+    display: flex;
+    align-items: center;
+    /* The minimum touch target. */
+    min-height: 44px;
+    padding: 0 1.1rem;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    background: var(--surface);
+    color: #fff;
+    text-decoration: none;
+    transition: border-color 0.2s;
+}
+
+.card__links a:hover {
+    border-color: var(--accent);
+}
+
+.work {
+    margin-bottom: 3.5rem;
+}
+
+.work__title {
+    margin: 0 0 1.2rem;
+    color: #fff;
+}
+
+.work__grid {
+    display: grid;
+    /* Fixed column counts: auto-fit would resize cards as the page streams in. */
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+}
+
+.work .project {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 1.25rem;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--color);
+    text-decoration: none;
+    transition: border-color 0.2s, transform 0.2s;
+}
+
+.work .project:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+}
+
+.project__owner,
+.project__meta {
+    font-size: 0.85rem;
+    color: var(--color-secondary);
+}
+
+.project__name {
+    margin: 0.15rem 0 0.6rem;
+    font-size: 1.15rem;
+    color: #fff;
+}
+
+.project__summary {
+    margin: 0 0 1.1rem;
+    font-size: 0.95rem;
+    line-height: 1.55;
+}
+
+.project__meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-top: auto;
+}
+
+.project__language::before {
+    content: "";
+    display: inline-block;
+    width: 0.65em;
+    height: 0.65em;
+    margin-right: 0.45em;
+    border-radius: 50%;
+    background: var(--language, var(--accent));
+}
+
+/* GitHub's language colors. */
+[data-language="C++"] { --language: #f34b7d; }
+[data-language="Rust"] { --language: #dea584; }
+[data-language="Go"] { --language: #00add8; }
+[data-language="Python"] { --language: #4b8bbe; }
+[data-language="JavaScript"] { --language: #f1e05a; }
+
+.work__subtitle {
+    margin: 2.2rem 0 0.6rem;
+    font-size: 1.15rem;
+    color: #fff;
+}
+
+.upstream li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 1.5rem;
+    padding: 0.7rem 0;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.upstream a {
+    overflow-wrap: anywhere;
+}
+
+.work__more {
+    margin: 1.2rem 0 0;
 }
 
 .card__content h3 {
     margin: 0 0 0.6rem;
-    font-size: 0.8rem;
-    font-weight: 700;
-    letter-spacing: 0.09em;
-    text-transform: uppercase;
-    color: var(--accent);
+    font-size: 1.625rem;
+    color: #fff;
 }
 
 .card__content h3:not(:first-child) {
-    margin-top: 2.2rem;
+    margin-top: 2.5rem;
 }
 
 .card__content p {
@@ -125,12 +342,54 @@ body.dark-theme {
     line-height: 1.7;
 }
 
-.card__content strong {
-    color: #fff;
+@media (min-width: 684px) {
+    .work__grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 683px) {
+    /* The planet moves behind the top right corner so the contact links stay
+       on the first screen. */
+    .hero {
+        position: relative;
+    }
+
+    .orbit {
+        position: absolute;
+        top: -2.5rem;
+        right: -3.75rem;
+        width: 205px;
+        opacity: 0.75;
+    }
+
+    .card .card__links {
+        gap: 0.5rem;
+    }
+
+    .card__links a {
+        padding: 0 0.9rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body::after,
+    .orbit__satellite {
+        animation: none;
+    }
+
+    .work .project,
+    .card__links a {
+        transition: none;
+    }
+
+    .work .project:hover {
+        transform: none;
+    }
 }
 
 /* ---------------------------------------------------------------------------
-   /qr — the code, held up for someone else to scan (layouts/_default/qr.html)
+   /qr: the code, held up for someone else to scan (layouts/_default/qr.html)
    --------------------------------------------------------------------------- */
 
 .qr-page {
@@ -166,5 +425,5 @@ body.dark-theme {
 .qr-page__hint {
     margin: 0.3rem 0 0;
     font-size: 0.95rem;
-    color: #7c7d86;
+    color: var(--color-secondary);
 }
