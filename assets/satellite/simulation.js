@@ -38,6 +38,23 @@ const EMPTY_LOAD = 0.1;
 const UNLOAD_RATE = 0.35;
 const PULSE = { period: 0.6, on: 0.25 };
 
+// What can break. Each fault has one fix, and leaves its own trace in the
+// telemetry: that trace is the puzzle, so keep them distinct.
+export const FAULTS = {
+  // The wheels soak up the push until they are full, then the satellite spins.
+  stuckJet: { fix: "closeValves", cause: "a jet valve was stuck open", hint: "compare the jets with the wheel load" },
+  // Nothing holds the satellite on target, and the wheel load stops changing.
+  stoppedWheel: { fix: "restartWheels", cause: "a reaction wheel had stopped", hint: "watch the pointing error" },
+  // The readout repeats its last values while the satellite flies on.
+  hungComputer: { fix: "reboot", cause: "the flight computer had hung", hint: "check that every reading still changes" },
+  // No signal, even in plain view.
+  deadRadio: { fix: "switchRadio", cause: "the main radio had died", hint: "compare the signal with where the satellite is" },
+};
+const FIX_SECONDS = 2;
+const STUCK_JET_LOAD_RATE = 0.12;
+const SPIN = { stuckJet: 25, stoppedWheel: 4 };
+const SPIN_UP_SECONDS = 1;
+
 const radians = (degrees) => (degrees * Math.PI) / 180;
 const degrees = (angle) => (angle * 180) / Math.PI;
 const wrap = (angle) => angle - 360 * Math.round(angle / 360);
@@ -64,7 +81,16 @@ export const initialState = () => ({
   orbit: "middle",
   pointing: "sun",
   pending: {},
+  fault: "none",
+  faultSeconds: 0,
+  heldReadout: null,
+  fix: "none",
+  fixSeconds: 0,
+  fixResult: "none",
+  recoveries: 0,
 });
+
+export const isFaulted = ({ fault }) => fault !== "none";
 
 // Turns a point or direction in the orbit plane into the drawing's axes.
 const toView = (across, away) => {
@@ -108,7 +134,8 @@ const goalAttitude = (state) => {
     // The engine is opposite the dish, so facing forward speeds the satellite up.
     return aim(velocityInView(state)) + (state.burnDirection > 0 ? 0 : 180);
   }
-  if (state.pointing === "sun") return 0;
+  // Safe mode faces the sun, to keep the batteries charged.
+  if (state.pointing === "sun" || isFaulted(state)) return 0;
   if (state.pointing === "travel") return aim(velocityInView(state));
   const { x, y } = project(state.radius, state.angle);
   return aim({ x: -x, y: -y });
@@ -171,6 +198,7 @@ const nextPhase = (state) => {
   const direction = state.burnDirection;
   switch (state.phase) {
     case "circular": {
+      if (isFaulted(state)) return state;
       const targetRadius = ORBITS[state.orbit];
       if (targetRadius === state.targetRadius || state.unloading) return state;
       if (state.wheelLoad > MAX_LOAD_BEFORE_BURN) return { ...state, unload: true };
@@ -224,7 +252,7 @@ const stepOrbit = (state) => {
 const stepWheels = (state) => {
   const added = (DISTURBANCE_LOAD_RATE + (isBurning(state) ? BURN_LOAD_RATE : 0)) * STEP;
   const wheelLoad = Math.min(1, state.wheelLoad + added);
-  if (state.slewing || state.phase !== "circular") return { ...state, wheelLoad };
+  if (state.slewing || state.phase !== "circular" || isFaulted(state)) return { ...state, wheelLoad };
 
   if (!state.unloading) {
     const wanted = state.unload || wheelLoad >= FULL_LOAD;
@@ -243,19 +271,73 @@ const stepWheels = (state) => {
 
 export const canUnload = ({ wheelLoad }) => wheelLoad > 2 * EMPTY_LOAD;
 
+// Turns freely, away from the sun, at the rate the fault causes.
+const spin = (state, direction) => {
+  const rate = direction * SPIN[state.fault];
+  const attitudeRate = state.attitudeRate + ((rate - state.attitudeRate) * STEP) / SPIN_UP_SECONDS;
+  return {
+    ...state,
+    attitudeRate,
+    attitude: wrap(state.attitude + attitudeRate * STEP),
+    previousGoal: goalAttitude(state),
+    slewing: false,
+    jets: 0,
+  };
+};
+
+// Turning and wheels together, because most faults break how they cooperate.
+const stepControl = (state) => {
+  switch (state.fault) {
+    case "stuckJet": {
+      const wheelLoad = Math.min(1, state.wheelLoad + STUCK_JET_LOAD_RATE * STEP);
+      // The stuck jet pushes counterclockwise.
+      return wheelLoad < 1 ? { ...stepAttitude(state), wheelLoad } : { ...spin(state, -1), wheelLoad };
+    }
+    case "stoppedWheel":
+      return spin(state, state.attitude < 0 ? -1 : 1);
+    case "hungComputer":
+      return { ...state, attitudeRate: 0, slewing: false, jets: 0 };
+    default:
+      return stepWheels(stepAttitude(state));
+  }
+};
+
+// Starts only from quiet flight in view, so that every symptom comes from the
+// fault itself. Returns the state unchanged when it cannot start yet.
+export const startFault = (state, fault) =>
+  isFaulted(state) || !isSettled(state) || !hasSignal(state)
+    ? state
+    : { ...state, fault, faultSeconds: 0, heldReadout: telemetry(state), fix: "none", fixResult: "none" };
+
+const stepFault = (state) => {
+  if (!isFaulted(state)) return state;
+  const timed = { ...state, faultSeconds: state.faultSeconds + STEP };
+  if (state.fix === "none") return timed;
+  if (state.fixSeconds < FIX_SECONDS) return { ...timed, fixSeconds: state.fixSeconds + STEP, fixResult: "none" };
+  const works = FAULTS[state.fault].fix === state.fix;
+  return {
+    ...timed,
+    fix: "none",
+    fixSeconds: 0,
+    fixResult: works ? "worked" : "failed",
+    fault: works ? "none" : state.fault,
+    recoveries: state.recoveries + (works ? 1 : 0),
+  };
+};
+
 // Commands sent with no signal wait on the ground until it is back.
 export const command = (state, order) =>
   hasSignal(state) ? { ...state, ...order } : { ...state, pending: { ...state.pending, ...order } };
 
-export const requested = ({ orbit, pointing, pending }) => ({ orbit, pointing, ...pending });
+export const requested = ({ orbit, pointing, fix, pending }) => ({ orbit, pointing, fix, ...pending });
 export const isWaiting = ({ pending }) => Object.keys(pending).length > 0;
 
 const deliver = (state) =>
   isWaiting(state) && hasSignal(state) ? { ...state, ...state.pending, pending: {} } : state;
 
-export const step = (state) => stepOrbit(stepWheels(stepAttitude(nextPhase(deliver(state)))));
+export const step = (state) => stepOrbit(stepControl(nextPhase(stepFault(deliver(state)))));
 
-export const isSettled = (state) =>
+const isQuiet = (state) =>
   state.phase === "circular" &&
   !state.slewing &&
   !state.unloading &&
@@ -264,6 +346,10 @@ export const isSettled = (state) =>
   ORBITS[state.orbit] === state.targetRadius &&
   Math.abs(state.radius - state.targetRadius) < 0.1 &&
   pointingError(state) < SLEW_THRESHOLD;
+
+// Nothing more will happen without a command. A fault waits for its fix.
+export const isSettled = (state) =>
+  isFaulted(state) ? state.fix === "none" && !isWaiting(state) : isQuiet(state);
 
 // Seconds until the signal is lost or comes back, or null if it never changes.
 const signalChange = (state) => {
@@ -276,6 +362,7 @@ const signalChange = (state) => {
 };
 
 const describe = (state) => {
+  if (isFaulted(state)) return "Safe mode";
   if (isBurning(state)) return "Main burn";
   if (state.slewing) return "Slewing";
   if (state.unloading) return "Unloading";
@@ -283,22 +370,28 @@ const describe = (state) => {
 };
 
 export const telemetry = (state) => {
-  const signal = hasSignal(state);
+  if (state.fault === "hungComputer") return state.heldReadout;
+  const dead = state.fault === "deadRadio";
+  const signal = hasSignal(state) && !dead;
   const change = signalChange(state);
+  const next = change === null ? "Never" : `${Math.ceil(change)} s`;
   return {
     orbit: String(Math.floor((state.angle - START_ANGLE) / 360) + 1),
     altitude: `${((state.radius - PLANET_RADIUS) / PLANET_RADIUS).toFixed(2)} radii`,
     status: describe(state),
+    jets: state.jets !== 0 || state.fault === "stuckJet" ? "Firing" : "Off",
+    error: `${Math.round(pointingError(state))}°`,
     wheels: `${Math.round(state.wheelLoad * 100)}%`,
     signal: signal ? "Locked" : "Lost",
     nextLabel: signal ? "Signal loss in" : "Signal back in",
-    next: change === null ? "Never" : `${Math.ceil(change)} s`,
+    next: dead ? "Unknown" : next,
   };
 };
 
 // Reads a saved state. Anything malformed gives the initial state instead, so a
 // bad value in storage cannot strand the satellite. An unfinished orbit change is
-// saved as numbers like the rest and carries on.
+// saved as numbers like the rest and carries on. A fault does not: somebody coming
+// back finds a working satellite.
 export const restore = (text) => {
   const fresh = initialState();
   let saved;
@@ -320,11 +413,14 @@ export const restore = (text) => {
     Object.values(ORBITS).includes(saved.targetRadius) &&
     ["circular", "align", "firstBurn", "coast", "secondBurn"].includes(saved.phase) &&
     (saved.phase === "circular" || Math.abs(saved.burnDirection) === 1) &&
-    saved.wheelLoad >= 0 && saved.wheelLoad <= 1 &&
+    saved.recoveries >= 0 && saved.wheelLoad >= 0 && saved.wheelLoad <= 1 &&
     ["slewing", "unloading", "unload"].every((key) => typeof saved[key] === "boolean") &&
     (pending.unload === undefined || pending.unload === true) &&
     isOrbit(saved.orbit) && isPointing(saved.pointing) &&
     (pending.orbit === undefined || isOrbit(pending.orbit)) &&
     (pending.pointing === undefined || isPointing(pending.pointing));
-  return valid ? { ...fresh, ...saved, pending } : fresh;
+  if (!valid) return fresh;
+  const { fault, faultSeconds, heldReadout, fix, fixSeconds, fixResult } = fresh;
+  const { fix: _waitingFix, fixResult: _waitingResult, ...kept } = pending;
+  return { ...fresh, ...saved, pending: kept, fault, faultSeconds, heldReadout, fix, fixSeconds, fixResult };
 };

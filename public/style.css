@@ -427,6 +427,7 @@ html::before {
 }
 
 .spacecraft[data-jets="left"] .spacecraft__jet--left,
+.spacecraft[data-jets="stuck"] .spacecraft__jet--stuck,
 .spacecraft[data-jets="right"] .spacecraft__jet--right {
     opacity: 0.85;
 }
@@ -463,7 +464,7 @@ html::before {
 /* Fixed columns, so changing values never move anything. */
 .telemetry {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 0.8rem 1rem;
     margin: 0;
     padding: 0.9rem 1.25rem;
@@ -517,6 +518,20 @@ html::before {
     margin-top: 0.6rem;
 }
 
+/* Both panels share one cell, so swapping them never changes the height. */
+.controls__panels {
+    display: grid;
+}
+
+.controls__panel {
+    grid-area: 1 / 1;
+    outline: none;
+}
+
+.controls__panel[inert] {
+    visibility: hidden;
+}
+
 .controls__label {
     flex: 0 0 4.5rem;
     color: var(--color-secondary);
@@ -546,7 +561,7 @@ html::before {
 /* Room for the reply, so it does not push the page down. */
 .controls__message {
     min-height: 3.1em;
-    margin: 0.8rem 0 0;
+    margin: 0;
 }
 
 .work {
