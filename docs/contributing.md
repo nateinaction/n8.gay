@@ -15,7 +15,7 @@ Without direnv, run `nix develop` to enter the same shell manually.
 
 ## Testing and verification
 
-Run the full check suite (formatting, config checks, workflow lints, spellcheck, satellite simulation, frontend scripts, and Hugo site output):
+Run the full check suite (formatting, config checks, workflow lints, spellcheck, satellite types and tests, sky script, and Hugo site output):
 
 ```sh
 nix flake check
@@ -24,13 +24,32 @@ nix flake check
 To run the Node test suites directly:
 
 ```sh
-node --test "assets/satellite/*.test.js" "tests/*.test.js"
+tsc    # types only: Node.js and Hugo strip them without checking
+node --test "assets/satellite/**/*.test.js" "tests/*.test.js"
 ```
 
-- `assets/satellite/simulation.test.js` covers `simulation.js` using shared JSON fixtures (`simulation.fixtures.json`), including a two-minute recorded flight that fails on any change to how the satellite flies.
-- `assets/satellite/main.test.js` and `tests/sky.test.js` cover DOM/control/storage behavior in `main.js` and `static/sky.js`.
+- `assets/satellite/mission/mission.test.js` covers whole flights using shared JSON fixtures (`mission.fixtures.json`), including a two-minute recorded flight that fails on any change to how the satellite flies.
+- `assets/satellite/ui/main.test.js` and `tests/sky.test.js` cover DOM/control/storage behavior in `ui/main.ts` and `static/sky.js`.
+- `tests/imports.test.js` checks that the satellite's modules import only what they may.
 - `tests/site.test.js` verifies routes, blog posts, `data/work.toml`, satellite DOM hooks, and local assets against `public/` (or `SITE_DIR` in `nix flake check`).
 - `nix flake check` also builds the site and fails if the committed `public/` differs from that build.
+
+### Satellite modules
+
+`assets/satellite/` is one script, split into folders that import in one direction:
+
+| Folder | Holds | May import |
+| --- | --- | --- |
+| `protocol/` | Commands and telemetry, as plain JSON data | nothing |
+| `physics/` | Bodies, orbits and lines of sight | nothing |
+| `satellite/` | `flightSoftware.ts` decides, `hardware.ts` carries it out and breaks | `physics`, `protocol` |
+| `ground/` | Waiting commands and signal prediction | `physics`, `protocol` |
+| `mission/` | The whole flight: step order, faults, saves, and the scene and console views | all of the above |
+| `ui/` | The page, the clock and storage | `mission`, `protocol` |
+
+`flightSoftware.ts` must not import `hardware.ts`: the flight computer never knows which fault it has.
+
+### QR codes
 
 To verify the QR codes decode to the live URL:
 

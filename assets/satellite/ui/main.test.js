@@ -1,8 +1,9 @@
-// Tests for assets/satellite/main.js: DOM updates, controls, messaging,
+// Tests for assets/satellite/ui/main.ts: DOM updates, controls, messaging,
 // reduced-motion behavior, focus management, and localStorage persistence.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { FAULTS, ORBITS, POINTINGS } from "./simulation.js";
+import { FAULTS, ORBITS } from "../mission/index.ts";
+import { POINTINGS } from "../protocol/index.ts";
 
 const TELEMETRY_FIELDS = [
   "orbit", "altitude", "status", "jets", "error", "wheels", "signal", "nextLabel", "next",
@@ -11,7 +12,7 @@ const FIX_NAMES = Object.keys(FAULTS).map((name) => FAULTS[name].fix);
 
 let nextModuleCase = 0;
 
-// Minimal fake DOM element matching the API surface main.js reads and writes.
+// Minimal fake DOM element matching the API surface main.ts reads and writes.
 const createElement = (doc, { dataset = {}, value = "", inert = false, hidden = false, open = true } = {}) => {
   const attrs = new Map();
   const listeners = new Map();
@@ -205,10 +206,11 @@ const createHarness = ({ reducedMotion = false, initialStorage = {}, storageThro
 
 const boot = async (options) => {
   const harness = createHarness(options);
+  options?.spoil?.(harness);
   const restoreGlobals = harness.install();
   nextModuleCase += 1;
   try {
-    await import(`./main.js?case=${nextModuleCase}`);
+    await import(`./main.ts?case=${nextModuleCase}`);
   } catch (error) {
     restoreGlobals();
     throw error;
@@ -216,7 +218,7 @@ const boot = async (options) => {
   return { ...harness, cleanup: restoreGlobals };
 };
 
-describe("satellite page controller (main.js)", () => {
+describe("satellite page controller (main.ts)", () => {
   it("places the spacecraft, reveals controls, and renders initial readout", async () => {
     const h = await boot();
     try {
@@ -322,7 +324,7 @@ describe("satellite page controller (main.js)", () => {
 
       // Read active fault through the pagehide save boundary (no Math.random patching).
       h.triggerPagehide();
-      const activeFault = JSON.parse(h.storage.store.get("satellite")).fault;
+      const activeFault = JSON.parse(h.storage.store.get("satellite")).trouble.fault;
       assert.equal(h.readout().status, activeFault === "hungComputer" ? "Nominal" : "Safe mode");
       const rightFix = FAULTS[activeFault].fix;
       const wrongFix = FIX_NAMES.find((name) => name !== rightFix);
@@ -391,9 +393,9 @@ describe("satellite page controller (main.js)", () => {
     const h = await boot();
     try {
       h.advanceFrames(1);
-      const before = h.savedState().angle;
+      const before = h.savedState().motion.angle;
       h.advanceFrames(1, 60_000);
-      const moved = h.savedState().angle - before;
+      const moved = h.savedState().motion.angle - before;
       assert.ok(moved > 0 && moved < 5, `moved ${moved} degrees in one frame`);
     } finally {
       h.cleanup();
@@ -426,7 +428,7 @@ describe("satellite page controller (main.js)", () => {
       h.choiceButton("pointing", "planet").click();
       for (let i = 0; i < 400; i += 1) {
         h.advanceFrames(1, 10);
-        const side = { "-1": "left", 0: "off", 1: "right" }[h.savedState().jets];
+        const side = { "-1": "left", 0: "off", 1: "right" }[h.savedState().flight.jets];
         assert.equal(h.craft.dataset.jets, side);
         seen.add(side);
       }
@@ -468,6 +470,19 @@ describe("satellite page controller (main.js)", () => {
   });
 });
 
+describe("a page that does not match the script", () => {
+  for (const [name, spoil] of Object.entries({
+    "a telemetry field": (h) => { h.fields[0].dataset.field = "speed"; },
+    "a command": (h) => { h.choices[0].dataset.command = "launch"; },
+    "a command's value": (h) => { h.choices[0].value = "moon"; },
+    "a fix": (h) => { h.fixes[0].dataset.fix = "kick"; },
+  })) {
+    it(`fails loudly for ${name} it does not know`, async () => {
+      await assert.rejects(() => boot({ spoil }), /satellite: the page has an unknown value/);
+    });
+  }
+});
+
 describe("when faults start by themselves", () => {
   const FRAME_MS = 50;
   // A fault that is due still waits for quiet flight with a signal.
@@ -478,7 +493,7 @@ describe("when faults start by themselves", () => {
   const waitForFault = (h) => {
     for (let i = 0; i < MAX_WAIT_SECONDS && !isBroken(h); i += 1) fly(h, 1);
     assert.ok(isBroken(h), `no fault within ${MAX_WAIT_SECONDS} s of when it was due`);
-    return h.savedState().fault;
+    return h.savedState().trouble.fault;
   };
 
   it("never do before the visitor sends a command", async () => {

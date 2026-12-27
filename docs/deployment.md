@@ -37,4 +37,4 @@ Cloudflare Pages hosts `https://n8.gay/` directly from the committed `public/` d
 - `.github/workflows/ci.yaml`: `lint` (`gitleaks` commit scan + `checks.x86_64-linux.pre-commit`), `check` (`nix flake check`), and `release` (`semantic-release` on `main`).
 - `.github/workflows/pr-title.yaml`: validates PR titles with `cocogitto` (`cog verify`).
 - `.releaserc.json`: `semantic-release` configuration.
-- `flake.nix`: single source of truth for dev-shell packages, git hooks, and `checks` (`pre-commit`, `simulation`, `frontend`, `site`).
+- `flake.nix`: single source of truth for dev-shell packages, git hooks, and `checks` (`pre-commit`, `satellite`, `sky`, `site`).

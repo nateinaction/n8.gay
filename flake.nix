@@ -110,49 +110,51 @@
       checks = forAll (pkgs: {
         pre-commit = hooksFor pkgs { withGit = false; };
 
-        simulation =
+        satellite =
           let
             src = pkgs.lib.fileset.toSource {
               root = ./.;
               fileset = pkgs.lib.fileset.unions [
-                ./assets/satellite/simulation.js
-                ./assets/satellite/simulation.test.js
-                ./assets/satellite/simulation.fixtures.json
+                ./assets/satellite
+                ./tests/imports.test.js
+                ./tsconfig.json
               ];
             };
           in
-          pkgs.runCommand "simulation-tests" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
-            node --test ${src}/assets/satellite/simulation.test.js
-            touch $out
-          '';
+          pkgs.runCommand "satellite-tests"
+            {
+              nativeBuildInputs = [
+                pkgs.nodejs
+                pkgs.typescript
+              ];
+            }
+            ''
+              cd ${src}
+              # Hugo and Node.js strip the types without checking them.
+              tsc --project .
+              node --test "assets/satellite/**/*.test.js" tests/imports.test.js
+              touch $out
+            '';
 
-        frontend =
+        sky =
           let
             src = pkgs.lib.fileset.toSource {
               root = ./.;
               fileset = pkgs.lib.fileset.unions [
-                ./assets/satellite/simulation.js
-                ./assets/satellite/main.js
-                ./assets/satellite/main.test.js
                 ./static/sky.js
                 ./tests/sky.test.js
               ];
             };
           in
-          pkgs.runCommand "frontend-tests" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
-            node --test ${src}/assets/satellite/main.test.js ${src}/tests/sky.test.js
+          pkgs.runCommand "sky-tests" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
+            node --test ${src}/tests/sky.test.js
             touch $out
           '';
 
         site =
           let
-            siteAssets = pkgs.lib.fileset.difference ./assets (
-              pkgs.lib.fileset.unions [
-                ./assets/satellite/simulation.test.js
-                ./assets/satellite/simulation.fixtures.json
-                ./assets/satellite/main.test.js
-              ]
-            );
+            isTestFile = file: file.hasExt "test.js" || file.hasExt "fixtures.json";
+            siteAssets = pkgs.lib.fileset.difference ./assets (pkgs.lib.fileset.fileFilter isTestFile ./assets);
             src = pkgs.lib.fileset.toSource {
               root = ./.;
               fileset = pkgs.lib.fileset.unions [
@@ -164,6 +166,7 @@
                 ./public
                 ./static
                 ./tests/site.test.js
+                ./tsconfig.json # Hugo's js.Build reads it, and it changes the output
               ];
             };
           in
@@ -207,7 +210,8 @@
               pkgs.cocogitto
               pkgs.gitleaks
               pkgs.hugo
-              pkgs.nodejs # runs the simulation, frontend, and site tests
+              pkgs.nodejs # runs the satellite, sky, and site tests
+              pkgs.typescript # checks the satellite's types
 
               # QR code for the site, plus the tools to prove it decodes to what
               # we think it does. See docs/contributing.md: a QR nobody can scan

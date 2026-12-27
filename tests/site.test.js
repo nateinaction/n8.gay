@@ -6,7 +6,9 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { FAULTS, ORBITS, POINTINGS, initialState, telemetry } from "../assets/satellite/simulation.js";
+import { FAULTS, ORBITS } from "../assets/satellite/mission/index.ts";
+import { POINTINGS } from "../assets/satellite/protocol/index.ts";
+import { READOUT_FIELDS } from "../assets/satellite/ui/format.ts";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SITE_DIR = path.resolve(REPO_ROOT, process.env.SITE_DIR ?? "public");
@@ -168,7 +170,7 @@ describe("homepage contract", () => {
     assert.ok(existsSync(path.join(SITE_DIR, satBundle)), `missing bundle ${satBundle}`);
   });
 
-  it("renders every DOM hook required by assets/satellite/main.js", () => {
+  it("renders every DOM hook required by assets/satellite/ui/main.ts", () => {
     const elements = parseElements(html);
     const withClass = (name) => elements.filter((el) => (el.class ?? "").split(/\s+/).includes(name));
     const valuesOf = (attribute) => elements.map((el) => el[attribute]).filter((value) => value !== undefined);
@@ -182,7 +184,7 @@ describe("homepage contract", () => {
     }
     assert.equal(withClass("orbit__ring").length, 2);
 
-    assert.deepEqual(valuesOf("data-field").sort(), Object.keys(telemetry(initialState())).sort());
+    assert.deepEqual(valuesOf("data-field").sort(), [...READOUT_FIELDS].sort());
     assert.deepEqual(valuesOf("data-fix").sort(), Object.values(FAULTS).map(({ fix }) => fix).sort());
     assert.deepEqual([...new Set(valuesOf("data-command"))].sort(), ["orbit", "pointing"]);
     assert.deepEqual(choices("orbit").sort(), Object.keys(ORBITS).sort());
