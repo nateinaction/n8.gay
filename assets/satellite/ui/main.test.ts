@@ -668,7 +668,9 @@ describe("when faults start by themselves", () => {
       h.advanceFrames(1);
       h.fault.click();
       h.setReducedMotion(true);
-      h.choiceButton("orbit", "high").click();
+      // A turn ends in view of the ground, where the due fault could start.
+      h.choiceButton("pointing", "planet").click();
+      assert.equal(h.readout()["signal"], "Locked");
       assert.ok(!isBroken(h));
     } finally {
       h.cleanup();
