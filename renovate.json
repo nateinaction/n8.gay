@@ -2,31 +2,27 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended",
-    ":dependencyDashboard"
+    "helpers:pinGitHubActionDigests",
+    ":semanticCommits"
   ],
-  "timezone": "Etc/UTC",
-  "schedule": [
-    "before 6am on monday"
-  ],
-  "prHourlyLimit": 2,
-  "prConcurrentLimit": 5,
-  "labels": [
-    "dependencies"
-  ],
+  "timezone": "America/Chicago",
+  "nix": {
+    "enabled": true
+  },
+  "minimumReleaseAge": "3 days",
+  "internalChecksFilter": "strict",
+  "platformAutomerge": true,
   "lockFileMaintenance": {
     "enabled": true,
-    "schedule": [
-      "before 6am on monday"
-    ],
-    "automerge": true
+    "schedule": ["before 4am on sunday"],
+    "automerge": true,
+    "semanticCommitType": "fix",
+    "semanticCommitScope": "deps"
   },
   "packageRules": [
     {
-      "description": "Hugo comes from the flake, and public/ is committed rather than built on deploy, so a toolchain bump cannot break the live site on its own. Group it into one PR a week.",
-      "matchManagers": [
-        "nix"
-      ],
-      "groupName": "toolchain",
+      "description": "Major updates wait for a human",
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
       "automerge": true
     }
   ]

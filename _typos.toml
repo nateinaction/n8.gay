@@ -1,0 +1,3 @@
+[default.extend-words]
+# Bachelor of Arts degree in content/cv.md.
+BA = "BA"
