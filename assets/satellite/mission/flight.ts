@@ -1,7 +1,7 @@
 import { initialGround, isWaiting as isGroundWaiting, queue } from "../ground/index.ts";
 import { STEP, isHidden } from "../physics/index.ts";
 import type { Command, Fix } from "../protocol/index.ts";
-import { type Fault, canUnload as canUnloadWheels, isIdle, sense, step as stepSatellite } from "../satellite/index.ts";
+import { type Fault, canUnload as canUnloadWheels, isIdle, step as stepSatellite } from "../satellite/index.ts";
 import { countDown, isDue, pickFault, startCalm } from "./schedule.ts";
 import { type Mission, type Trouble, WORLD } from "./state.ts";
 
@@ -68,10 +68,9 @@ const canStartFault = (state: Mission): boolean => !isFaulted(state) && isSettle
 // fault itself. Returns the state unchanged when it cannot start yet.
 export const startFault = (state: Mission, fault: Fault): Mission => {
   if (!canStartFault(state)) return state;
-  const heldFrame = fault === "hungComputer" ? sense(WORLD, state, null) : null;
   return {
     ...state,
-    trouble: { ...state.trouble, fault, faultSeconds: 0, heldFrame, fix: null, fixResult: "none" },
+    trouble: { ...state.trouble, fault, faultSeconds: 0, fix: null, fixResult: "none" },
     schedule: { ...state.schedule, calmSteps: null, lastFault: fault },
   };
 };
@@ -93,15 +92,15 @@ const stepTrouble = (trouble: Trouble): Trouble => {
   if (trouble.fixSeconds < FIX_SECONDS) return { ...timed, fixSeconds: trouble.fixSeconds + STEP };
   const tried = { ...timed, fix: null, fixSeconds: 0 };
   return FAULTS[trouble.fault].fix === trouble.fix
-    ? { ...tried, fault: null, heldFrame: null, fixResult: "worked", recoveries: trouble.recoveries + 1 }
+    ? { ...tried, fault: null, fixResult: "worked", recoveries: trouble.recoveries + 1 }
     : { ...tried, fixResult: "failed" };
 };
 
 export const step = (state: Mission): Mission => {
   const delivered = deliver(state);
   const trouble = stepTrouble(delivered.trouble);
-  const { motion, flight } = stepSatellite(WORLD, delivered, trouble.fault);
+  const craft = stepSatellite(WORLD, delivered, trouble.fault);
   const isRepaired = isFaulted(delivered) && trouble.fault === null;
   const schedule = isRepaired ? startCalm(delivered.schedule) : countDown(delivered.schedule);
-  return startDueFault({ motion, flight, ground: delivered.ground, trouble, schedule });
+  return startDueFault({ ...craft, ground: delivered.ground, trouble, schedule });
 };

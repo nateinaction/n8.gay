@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 
 import { type Point, type Position, orbitPath as pathOf, project as projectFrom } from "../physics/index.ts";
 import { type Command, type Fix, ORBIT_NAMES, POINTINGS, type Pointing } from "../protocol/index.ts";
-import { sense } from "../satellite/index.ts";
+import { initialHealth, sense } from "../satellite/index.ts";
 import { type Readout, formatReadout } from "../ui/format.ts";
 import {
   FAULT_NAMES,
@@ -43,6 +43,12 @@ type RecordedSnapshot = {
   readonly wheelLoad: number;
 };
 
+type FaultSnapshot = {
+  readonly status: string;
+  readonly attitude: number;
+  readonly wheelLoad: number;
+};
+
 type InvalidStateCase = {
   readonly name: string;
   readonly path: readonly string[];
@@ -62,6 +68,7 @@ type Fixtures = {
     readonly calmSteps: readonly number[];
     readonly faults: readonly string[];
   };
+  readonly recordedFaults: Readonly<Record<string, readonly FaultSnapshot[]>>;
   readonly invalidRawSaves: Readonly<Record<string, string | null>>;
   readonly invalidStateCases: readonly InvalidStateCase[];
 };
@@ -109,6 +116,18 @@ const parseSnapshot = (value: unknown): RecordedSnapshot => {
   };
 };
 
+const parseFaultSnapshots = (value: unknown): FaultSnapshot[] => {
+  assert.ok(Array.isArray(value), "expected a list of snapshots");
+  return value.map((entry: unknown) => {
+    const obj = asObject(entry);
+    return {
+      status: asString(Reflect.get(obj, "status")),
+      attitude: asNumber(Reflect.get(obj, "attitude")),
+      wheelLoad: asNumber(Reflect.get(obj, "wheelLoad")),
+    };
+  });
+};
+
 const loadFixtures = (): Fixtures => {
   const root = asObject(JSON.parse(readFileSync(new URL("./mission.fixtures.json", import.meta.url), "utf8")));
   const recorded = asObject(Reflect.get(root, "recordedFlight"));
@@ -118,6 +137,12 @@ const loadFixtures = (): Fixtures => {
   const calmStepsRaw: unknown = Reflect.get(schedule, "calmSteps");
   const scheduledFaultsRaw: unknown = Reflect.get(schedule, "faults");
   assert.ok(Array.isArray(calmStepsRaw) && Array.isArray(scheduledFaultsRaw));
+  const recordedFaults = Object.fromEntries(
+    Object.entries(asObject(Reflect.get(root, "recordedFaults"))).map(([fault, value]) => [
+      fault,
+      parseFaultSnapshots(value),
+    ]),
+  );
   const invalidCasesRaw: unknown = Reflect.get(root, "invalidStateCases");
   assert.ok(Array.isArray(ordersRaw) && Array.isArray(snapshotsRaw) && Array.isArray(invalidCasesRaw));
   const rawSavesObj = asObject(Reflect.get(root, "invalidRawSaves"));
@@ -140,6 +165,7 @@ const loadFixtures = (): Fixtures => {
       calmSteps: calmStepsRaw.map(asNumber),
       faults: scheduledFaultsRaw.map(asString),
     },
+    recordedFaults,
     invalidRawSaves,
     invalidStateCases: invalidCasesRaw.map((entry: unknown) => {
       const obj = asObject(entry);
@@ -389,7 +415,7 @@ describe("telemetry", () => {
     const coasting = runUntil(burning, (s) => phaseOf(s) === "coast", "coasting");
     assert.equal(telemetry(coasting).status, "Coasting");
 
-    const faulted = causeFault("deadRadio");
+    const faulted = run(causeFault("deadRadio"), 1);
     assert.equal(telemetry(faulted).status, "Safe mode");
   });
 });
@@ -557,7 +583,7 @@ describe("faults", () => {
       "facing away from sun",
     );
     const faulted = causeFault("deadRadio", facingPlanet);
-    const safeSun = run(faulted, 6);
+    const safeSun = run(faulted, 10);
     assert.ok(Math.abs(safeSun.motion.attitude) < 2, `safe mode attitude is ${safeSun.motion.attitude}`);
   });
 
@@ -596,6 +622,7 @@ describe("faults", () => {
     const later = run(start, 8);
     assert.deepEqual(telemetry(later), telemetry(start));
     assert.ok(later.motion.angle > start.motion.angle + 90);
+    assert.ok(later.motion.wheelLoad > start.motion.wheelLoad);
     assert.equal(telemetry(loseSignal(start)).signal, "Locked");
 
     const cured = tryFix(later, "reboot");
@@ -630,6 +657,61 @@ describe("faults", () => {
   });
 });
 
+const isSafe = (state: Mission): boolean => state.flight.health.safeMode;
+const isFrozen = (fault: Fault): boolean => fault === "hungComputer";
+const readyFacing = (pointing: Pointing): Mission =>
+  runUntil(fly(initialState(), { pointing }), (s) => isSettled(s) && hasSignal(s), "ready for a fault");
+
+describe("safe mode", () => {
+  for (const pointing of POINTINGS) {
+    for (const fault of FAULT_NAMES.filter((name) => !isFrozen(name))) {
+      it(`starts within a second of ${fault} while facing ${pointing}, and lasts until the repair`, () => {
+        const noticed = run(causeFault(fault, readyFacing(pointing)), 1);
+        assert.ok(isSafe(noticed));
+        // Long enough to fill the wheels, which hides the change in load.
+        const later = run(noticed, 90, (state) => {
+          assert.ok(isSafe(state));
+          assert.equal(state.flight.jets, 0);
+        });
+        const repaired = tryFix(later, FAULTS[fault].fix);
+        assert.ok(!isFaulted(repaired));
+        assert.ok(isSafe(repaired), "it takes good readings to leave, not the repair itself");
+        const end = settle(repaired);
+        assert.ok(!isSafe(end));
+        assert.equal(end.flight.pointing, pointing);
+        run(end, 60, (state) => assert.ok(!isSafe(state)));
+      });
+    }
+  }
+
+  it("never starts with a hung computer, which cannot notice anything", () => {
+    run(causeFault("hungComputer"), 60, (state) => assert.ok(!isSafe(state)));
+  });
+
+  it("never starts without a fault, whatever the visitor orders", () => {
+    for (let seed = 1; seed <= 20; seed += 1) {
+      const random = createRng(seed);
+      let state = initialState();
+      for (let i = 0; i < 25; i += 1) {
+        const acted = act(state, random);
+        state = run(isFaulted(acted) ? state : acted, random() * 15, (s) =>
+          // Not even for one step: the computer predicts normal flight exactly.
+          assert.ok(!isSafe(s) && s.flight.health.doubtSeconds === 0, `seed ${seed}`),
+        );
+      }
+    }
+  });
+
+  it("starts even if the wheels were just being unloaded", () => {
+    const nearlyFull = runUntil(
+      initialState(),
+      (s) => s.motion.wheelLoad > 0.79 && isSettled(s) && hasSignal(s),
+      "nearly full wheels",
+    );
+    assert.ok(isSafe(run(causeFault("stuckJet", nearlyFull), 1)));
+  });
+});
+
 describe("saved flights", () => {
   it("resume in the middle of an orbit change with matching behavior", () => {
     const burning = runUntil(command(initialState(), { orbit: "high" }), isBurning, "burning");
@@ -658,7 +740,9 @@ describe("saved flights", () => {
 
   it("come back without the fault or its fix", () => {
     const hidden = loseSignal(causeFault("stuckJet"));
+    assert.ok(hidden.flight.health.safeMode);
     const restored = restore(save(command(hidden, { fix: "reboot" })));
+    assert.ok(!restored.flight.health.safeMode);
     assert.ok(!isFaulted(restored));
     assert.ok(!isWaiting(restored));
     assert.equal(telemetry(settle(restored)).status, "Nominal");
@@ -672,7 +756,11 @@ describe("saved flights", () => {
   // Without this, every case below would pass even if all saves were refused.
   it("come back unchanged from a save with nothing wrong", () => {
     const flown = run(command(initialState(), { orbit: "high" }), 7);
-    assert.deepEqual(restore(save(flown)), { ...flown, schedule: initialState().schedule });
+    assert.deepEqual(restore(save(flown)), {
+      ...flown,
+      flight: { ...flown.flight, health: initialHealth(flown.motion) },
+      schedule: initialState().schedule,
+    });
   });
 
   for (const { name, path, value } of FIXTURES.invalidStateCases) {
@@ -990,4 +1078,43 @@ describe("the recorded flight", () => {
       }
     }
   });
+});
+
+const faultSnapshot = (state: Mission): FaultSnapshot => ({
+  status: state.frame.status,
+  attitude: state.motion.attitude,
+  wheelLoad: state.motion.wheelLoad,
+});
+
+// Each fault from the same start, facing the planet: before the computer can have
+// noticed, in safe mode, with full wheels where they fill, and after the repair.
+const recordedFault = (fault: Fault): FaultSnapshot[] => {
+  const early = run(causeFault(fault, readyFacing("planet")), 0.25);
+  const noticed = run(early, 2.75);
+  const late = run(noticed, 9);
+  const repaired = run(command(late, { fix: FAULTS[fault].fix }), 20);
+  return [early, noticed, late, repaired].map(faultSnapshot);
+};
+
+describe("the recorded faults", () => {
+  it("cover every fault", () => {
+    assert.deepEqual(Object.keys(FIXTURES.recordedFaults), [...FAULT_NAMES]);
+  });
+
+  for (const fault of FAULT_NAMES) {
+    it(`fly the same way again with ${fault}`, () => {
+      const { tolerance } = FIXTURES.recordedFlight;
+      const wanted = FIXTURES.recordedFaults[fault]!;
+      const flown = recordedFault(fault);
+      assert.equal(flown.length, wanted.length);
+      for (const [i, actual] of flown.entries()) {
+        const expected = wanted[i]!;
+        assert.equal(actual.status, expected.status, `snapshot ${i}`);
+        for (const field of ["attitude", "wheelLoad"] as const) {
+          const diff = Math.abs(actual[field] - expected[field]);
+          assert.ok(diff < tolerance, `snapshot ${i} ${field}: ${actual[field]}, not ${expected[field]}`);
+        }
+      }
+    });
+  }
 });

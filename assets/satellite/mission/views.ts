@@ -2,7 +2,7 @@
 import { secondsToSignalChange } from "../ground/index.ts";
 import { type Point, type Position, orbitPath, project } from "../physics/index.ts";
 import type { Fix, OrbitName, Pointing, Telemetry } from "../protocol/index.ts";
-import { type Jets, isBurning, sense } from "../satellite/index.ts";
+import { type Jets, isBurning } from "../satellite/index.ts";
 import { hasSignal } from "./flight.ts";
 import { type Mission, START_ANGLE, WORLD } from "./state.ts";
 
@@ -35,14 +35,13 @@ export type ConsoleView = {
 };
 
 export const consoleView = (state: Mission): ConsoleView => {
-  const { heldFrame, fault } = state.trouble;
-  const telemetry = heldFrame ?? sense(WORLD, state, fault);
-  const dead = fault === "deadRadio";
+  const { frame: telemetry, trouble } = state;
+  const dead = trouble.fault === "deadRadio";
   return {
     telemetry,
     orbitNumber: Math.floor((telemetry.angle - START_ANGLE) / 360) + 1,
     altitude: (telemetry.radius - WORLD.planet.radius) / WORLD.planet.radius,
-    locked: heldFrame !== null || (hasSignal(state) && !dead),
+    locked: trouble.fault === "hungComputer" || (hasSignal(state) && !dead),
     signalChange: dead ? "unknown" : (secondsToSignalChange(WORLD, telemetry) ?? "never"),
   };
 };

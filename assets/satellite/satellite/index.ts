@@ -1,5 +1,4 @@
 export {
-  type Craft,
   type Direction,
   type Flight,
   type Jets,
@@ -8,7 +7,7 @@ export {
   ORBITS,
   canUnload,
   initialFlight,
+  initialHealth,
   isBurning,
-  isIdle,
 } from "./flightSoftware.ts";
-export { FAULT_NAMES, type Fault, sense, step } from "./hardware.ts";
+export { type Craft, FAULT_NAMES, type Fault, isIdle, sense, step } from "./hardware.ts";

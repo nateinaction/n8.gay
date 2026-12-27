@@ -1,7 +1,7 @@
 import { type Ground, initialGround } from "../ground/index.ts";
 import { type Motion, type World, circularMomentum } from "../physics/index.ts";
-import type { Fix, Telemetry } from "../protocol/index.ts";
-import { type Fault, type Flight, ORBITS, initialFlight } from "../satellite/index.ts";
+import type { Fix } from "../protocol/index.ts";
+import { type Craft, type Fault, ORBITS, initialFlight, sense } from "../satellite/index.ts";
 import { type Schedule, initialSchedule } from "./schedule.ts";
 
 export const WORLD: World = {
@@ -14,17 +14,13 @@ export const START_ANGLE = 45;
 export type Trouble = {
   readonly fault: Fault | null;
   readonly faultSeconds: number;
-  // The last frame before the flight computer hung, which it goes on repeating.
-  readonly heldFrame: Telemetry | null;
   readonly fix: Fix | null;
   readonly fixSeconds: number;
   readonly fixResult: "none" | "worked" | "failed";
   readonly recoveries: number;
 };
 
-export type Mission = {
-  readonly motion: Motion;
-  readonly flight: Flight;
+export type Mission = Craft & {
   readonly ground: Ground;
   readonly trouble: Trouble;
   readonly schedule: Schedule;
@@ -33,25 +29,31 @@ export type Mission = {
 export const initialTrouble = (): Trouble => ({
   fault: null,
   faultSeconds: 0,
-  heldFrame: null,
   fix: null,
   fixSeconds: 0,
   fixResult: "none",
   recoveries: 0,
 });
 
+// Adds the first frame, for before the computer has written one.
+export const switchOn = (craft: Pick<Craft, "motion" | "flight">): Craft => ({
+  ...craft,
+  frame: sense(WORLD, craft, null),
+});
+
+const START_MOTION: Motion = {
+  radius: ORBITS.middle,
+  radialSpeed: 0,
+  momentum: circularMomentum(WORLD.planet, ORBITS.middle),
+  angle: START_ANGLE,
+  attitude: 0,
+  attitudeRate: 0,
+  wheelLoad: 0.3,
+};
+
 // The seed decides when faults come and which, for the whole mission.
 export const initialState = (seed: number): Mission => ({
-  motion: {
-    radius: ORBITS.middle,
-    radialSpeed: 0,
-    momentum: circularMomentum(WORLD.planet, ORBITS.middle),
-    angle: START_ANGLE,
-    attitude: 0,
-    attitudeRate: 0,
-    wheelLoad: 0.3,
-  },
-  flight: initialFlight(),
+  ...switchOn({ motion: START_MOTION, flight: initialFlight(START_MOTION) }),
   ground: initialGround(),
   trouble: initialTrouble(),
   schedule: initialSchedule(seed),

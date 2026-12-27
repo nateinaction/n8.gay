@@ -1,91 +1,105 @@
-// The satellite's parts, and what happens to it when one of them breaks. This is
-// the only place in the satellite that knows about faults.
-import { type Motion, STEP, type World, wrap } from "../physics/index.ts";
+// The satellite's parts: what the sensors read, what the actuators do, and what
+// happens when a part breaks. This is the only place in the satellite that knows
+// about faults, or about what is really happening.
+import { type Motion, STEP, type World, stepCircular, stepFree, wrap } from "../physics/index.ts";
 import type { Telemetry } from "../protocol/index.ts";
 import {
-  type Craft,
-  describe,
-  goalAttitude,
-  isBurning,
-  manageWheels,
-  navigate,
-  pointingError,
-  propel,
-  steer,
+  type Actuators,
+  BURN_LOAD_RATE,
+  DISTURBANCE_LOAD_RATE,
+  type Flight,
+  JET_ACCELERATION,
+  type Sensors,
+  UNLOAD_RATE,
+  fly,
+  isIdle as isFlightIdle,
+  report,
 } from "./flightSoftware.ts";
 
 export const FAULT_NAMES = ["stuckJet", "stoppedWheel", "hungComputer", "deadRadio"] as const;
 export type Fault = (typeof FAULT_NAMES)[number];
 
-// Facing the planet or forward is a steady turn in the orbit plane, which takes
-// no torque to keep up, so tracking adds nothing to the wheels. It only looks
-// uneven because of the viewing angle. What loads them is a constant disturbance,
-// sped up from the hours it would really take, and a main engine that pushes
-// slightly off center.
-const DISTURBANCE_LOAD_RATE = 0.012;
-const BURN_LOAD_RATE = 0.04;
+export type Craft = {
+  readonly motion: Motion;
+  readonly flight: Flight;
+  // The last frame the computer wrote. The radio sends it over and over.
+  readonly frame: Telemetry;
+};
+type Parts = Pick<Craft, "motion" | "flight">;
+
 const STUCK_JET_LOAD_RATE = 0.12;
 const SPIN_RATE = { stuckJet: 25, stoppedWheel: 4 };
 const SPIN_UP_SECONDS = 1;
 
-const loadWheels = (motion: Motion, rate: number): Motion => ({
+const readSensors = ({ motion, flight }: Parts, fault: Fault | null): Sensors => ({
   ...motion,
-  wheelLoad: Math.min(1, motion.wheelLoad + rate * STEP),
+  jetsFiring: flight.jets !== 0 || fault === "stuckJet",
+  transmitterFailed: fault === "deadRadio",
 });
 
-// Turns freely, away from the sun, toward a rate.
-const spin = (world: World, { motion, flight }: Craft, rate: number): Craft => {
-  const attitudeRate = motion.attitudeRate + ((rate - motion.attitudeRate) * STEP) / SPIN_UP_SECONDS;
-  return {
-    motion: { ...motion, attitudeRate, attitude: wrap(motion.attitude + attitudeRate * STEP) },
-    flight: { ...flight, previousGoal: goalAttitude(world, { motion, flight }, true), slewing: false, jets: 0 },
-  };
+// What the computer would report now, if it is running.
+export const sense = (world: World, craft: Parts, fault: Fault | null): Telemetry =>
+  report(world, craft.flight, readSensors(craft, fault));
+
+export const isIdle = (world: World, craft: Parts): boolean =>
+  isFlightIdle(world, craft.flight, readSensors(craft, null));
+
+// The wheels soak up every push that would turn the satellite, until they are full.
+const loadWheels = (motion: Motion, rate: number, fault: Fault | null): Motion =>
+  fault === "stoppedWheel" ? motion : { ...motion, wheelLoad: Math.min(1, motion.wheelLoad + rate * STEP) };
+
+// What the surroundings and a leaking jet do to the wheels, whatever the computer
+// orders.
+const disturb = (motion: Motion, fault: Fault | null): Motion =>
+  loadWheels(motion, fault === "stuckJet" ? STUCK_JET_LOAD_RATE : DISTURBANCE_LOAD_RATE, fault);
+
+// What the engine and the unloading jets do to them.
+const strain = (motion: Motion, { unload, orbit }: Actuators, fault: Fault | null): Motion => {
+  const isThrusting = "thrust" in orbit && orbit.thrust !== 0;
+  return loadWheels(motion, (isThrusting ? BURN_LOAD_RATE : 0) - (unload ? UNLOAD_RATE : 0), fault);
 };
 
-// Turning and wheels together, because most faults break how they cooperate.
-const control = (world: World, craft: Craft, fault: Fault | null): Craft => {
-  const { motion, flight } = craft;
-  switch (fault) {
-    case "stuckJet": {
-      // The stuck jet pushes counterclockwise. The wheels soak that up until they
-      // are full, and then the satellite spins.
-      const loaded = loadWheels(motion, STUCK_JET_LOAD_RATE);
-      return loaded.wheelLoad < 1
-        ? steer(world, { motion: loaded, flight }, true)
-        : spin(world, { motion: loaded, flight }, -SPIN_RATE.stuckJet);
-    }
-    case "stoppedWheel":
-      // Nothing holds the satellite on target, and the wheel load stops changing.
-      return spin(world, craft, (motion.attitude < 0 ? -1 : 1) * SPIN_RATE.stoppedWheel);
-    case "hungComputer":
-      return { motion: { ...motion, attitudeRate: 0 }, flight: { ...flight, slewing: false, jets: 0 } };
-    case "deadRadio":
-    case null: {
-      const safeMode = fault !== null;
-      const steered = steer(world, craft, safeMode);
-      const rate = DISTURBANCE_LOAD_RATE + (isBurning(steered.flight) ? BURN_LOAD_RATE : 0);
-      return manageWheels({ ...steered, motion: loadWheels(steered.motion, rate) }, safeMode);
-    }
-  }
+// How fast the satellite ends up turning when the wheels cannot hold it, or null
+// when they can.
+const driftRate = (motion: Motion, fault: Fault | null): number | null => {
+  // Away from the sun.
+  if (fault === "stoppedWheel") return (motion.attitude < 0 ? -1 : 1) * SPIN_RATE.stoppedWheel;
+  // The stuck jet pushes counterclockwise.
+  return fault === "stuckJet" && motion.wheelLoad >= 1 ? -SPIN_RATE.stuckJet : null;
 };
+
+const turnFreely = (motion: Motion, attitudeRate: number): Motion => ({
+  ...motion,
+  attitudeRate,
+  attitude: wrap(motion.attitude + attitudeRate * STEP),
+});
+
+const turn = (motion: Motion, { turn: order }: Actuators, fault: Fault | null): Motion => {
+  if (order.by === "jets") return turnFreely(motion, motion.attitudeRate + order.jets * JET_ACCELERATION * STEP);
+  const drift = driftRate(motion, fault);
+  if (drift !== null) {
+    return turnFreely(motion, motion.attitudeRate + ((drift - motion.attitudeRate) * STEP) / SPIN_UP_SECONDS);
+  }
+  return { ...motion, attitude: wrap(motion.attitude + order.degrees), attitudeRate: order.rate };
+};
+
+const propel = ({ planet }: World, motion: Motion, { orbit }: Actuators): Motion =>
+  "holdRadius" in orbit ? stepCircular(planet, motion, orbit.holdRadius) : stepFree(planet, motion, orbit.thrust);
+
+// With no new orders, the wheels hold still and the orbit stays as it is.
+const holdStill = ({ radius }: Motion): Actuators => ({
+  turn: { by: "wheels", degrees: 0, rate: 0 },
+  unload: false,
+  orbit: { holdRadius: radius },
+});
 
 export const step = (world: World, craft: Craft, fault: Fault | null): Craft => {
-  const controlled = control(world, navigate(world, craft, fault !== null), fault);
-  return { ...controlled, motion: propel(world, controlled) };
-};
-
-export const sense = (world: World, craft: Craft, fault: Fault | null): Telemetry => {
-  const { motion, flight } = craft;
-  const { radius, radialSpeed, momentum, angle, wheelLoad } = motion;
-  const safeMode = fault !== null;
-  return {
-    radius,
-    radialSpeed,
-    momentum,
-    angle,
-    wheelLoad,
-    status: describe(flight, safeMode),
-    jetsFiring: flight.jets !== 0 || fault === "stuckJet",
-    pointingError: pointingError(world, craft, safeMode),
-  };
+  const { flight: before, frame } = craft;
+  const disturbed = disturb(craft.motion, fault);
+  const isHung = fault === "hungComputer";
+  const { flight, actuators } = isHung
+    ? { flight: before, actuators: holdStill(disturbed) }
+    : fly(world, before, readSensors({ motion: disturbed, flight: before }, fault));
+  const motion = propel(world, turn(strain(disturbed, actuators, fault), actuators, fault), actuators);
+  return { motion, flight, frame: isHung ? frame : sense(world, { motion, flight }, fault) };
 };
