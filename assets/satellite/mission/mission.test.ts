@@ -894,7 +894,7 @@ describe("faults that come by themselves", () => {
       for (let i = 0; i < 4; i += 1) {
         const previous = broken.trouble.fault!;
         const repaired = tryFix(broken, FAULTS[previous].fix);
-        assert.ok(calmSecondsOf(repaired) >= 49, `seed ${seed}`);
+        assert.ok(calmSecondsOf(repaired) >= 50, `seed ${seed}`);
         broken = nextFault(repaired);
         assert.notEqual(broken.trouble.fault, previous, `seed ${seed}`);
       }

@@ -5,7 +5,8 @@ import { FAULT_NAMES, type Fault } from "../satellite/index.ts";
 
 // How long flight stays trouble-free after a command or a repair: at least the
 // first number, plus up to the second.
-const CALM_SECONDS = { least: 50, spread: 50 };
+const STEPS_PER_SECOND = Math.round(1 / STEP);
+const CALM_STEPS = { least: 50 * STEPS_PER_SECOND, spread: 50 * STEPS_PER_SECOND };
 
 export type Schedule = {
   // Where the random sequence has got to: an unsigned 32-bit integer.
@@ -26,17 +27,22 @@ export const initialSchedule = (seed: number): Schedule => ({
 });
 
 // Mulberry32. Integer arithmetic only, so every engine draws the same numbers.
-const draw = (random: number): { readonly value: number; readonly random: number } => {
+const draw = (random: number): { readonly bits: number; readonly random: number } => {
   const next = (random + 0x6d2b79f5) >>> 0;
   const mixed = Math.imul(next ^ (next >>> 15), next | 1);
   const stirred = mixed ^ (mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61));
-  return { value: ((stirred ^ (stirred >>> 14)) >>> 0) / 2 ** 32, random: next };
+  return { bits: (stirred ^ (stirred >>> 14)) >>> 0, random: next };
+};
+
+// Maps a 32-bit unsigned draw into [0, count) with exact integer math.
+const drawIndex = (random: number, count: number): { readonly index: number; readonly random: number } => {
+  const { bits, random: next } = draw(random);
+  return { index: Math.floor((bits * count) / 2 ** 32), random: next };
 };
 
 export const startCalm = (schedule: Schedule): Schedule => {
-  const { value, random } = draw(schedule.random);
-  const seconds = CALM_SECONDS.least + value * CALM_SECONDS.spread;
-  return { ...schedule, random, calmSteps: Math.round(seconds / STEP) };
+  const { index, random } = drawIndex(schedule.random, CALM_STEPS.spread + 1);
+  return { ...schedule, random, calmSteps: CALM_STEPS.least + index };
 };
 
 export const countDown = (schedule: Schedule): Schedule =>
@@ -48,9 +54,9 @@ export const isDue = ({ watched, calmSteps }: Schedule): boolean => watched && c
 
 // Never the same fault twice in a row.
 export const pickFault = (schedule: Schedule): { readonly fault: Fault; readonly schedule: Schedule } => {
-  const { value, random } = draw(schedule.random);
   const names = FAULT_NAMES.filter((name) => name !== schedule.lastFault);
-  const fault = names[Math.floor(value * names.length)];
+  const { index, random } = drawIndex(schedule.random, names.length);
+  const fault = names[index];
   if (fault === undefined) throw new Error("satellite: there is no fault to pick");
   return { fault, schedule: { ...schedule, random } };
 };

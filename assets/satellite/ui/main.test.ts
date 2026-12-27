@@ -651,6 +651,30 @@ describe("when faults start by themselves", () => {
     assert.ok(seen.size > 1, `always ${[...seen].join()}`);
   });
 
+  it("shows a stuck jet on the spacecraft during a stuckJet fault", async () => {
+    const h = await boot({ random: 0.3, reducedMotion: true });
+    try {
+      h.fault.click();
+      assert.equal(h.savedState().fault, "stuckJet");
+      assert.equal(h.craft.dataset["jets"], "stuck");
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it("does not trigger a due fault when reduced motion turns on before the next frame", async () => {
+    const h = await boot({ random: 0 });
+    try {
+      h.advanceFrames(1);
+      h.fault.click();
+      h.setReducedMotion(true);
+      h.choiceButton("orbit", "high").click();
+      assert.ok(!isBroken(h));
+    } finally {
+      h.cleanup();
+    }
+  });
+
   it("never do with reduced motion, but still come on request", async () => {
     const h = await boot({ random: 0, reducedMotion: true });
     // Every order skips ahead, so together these outlast any calm.

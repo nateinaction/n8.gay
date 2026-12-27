@@ -166,7 +166,7 @@ const createActions = (view: View, reducedMotion: MediaQueryList, session: Sessi
         : "No signal. The command will go out when the satellite is back in view.";
     const next = command(state, order);
     session.write(next);
-    if (reducedMotion.matches) session.advance(skipToSettled(next));
+    if (reducedMotion.matches) session.advance(skipToSettled(watch(next, false)));
     session.draw();
   };
 
