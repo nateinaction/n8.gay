@@ -2,55 +2,61 @@
   Telemetry and commands for the satellite in orbit.html. assets/satellite/ flies
   it. The readout is not a live region, because it changes constantly: screen
   readers can read it to diagnose a fault, but only the replies are announced. The
-  controls stay hidden without the script.
+  controls stay hidden without the script. On phones the open controls take the
+  place of the readout, so that both fit on the first screen (static/style.css).
 */}}
-<dl class="telemetry">
-  <div><dt>Orbit</dt><dd data-field="orbit">--</dd></div>
-  <div><dt>Altitude</dt><dd data-field="altitude">--</dd></div>
-  <div><dt>Status</dt><dd data-field="status">--</dd></div>
-  <div><dt>Jets</dt><dd data-field="jets">--</dd></div>
-  <div><dt>Pointing error</dt><dd data-field="error">--</dd></div>
-  <div><dt>Wheel load</dt><dd data-field="wheels">--</dd></div>
-  <div><dt>Signal</dt><dd class="telemetry__signal" data-field="signal">--</dd></div>
-  <div><dt data-field="nextLabel">Signal loss in</dt><dd data-field="next">--</dd></div>
-</dl>
-<details class="controls" hidden>
-  <summary>Command the satellite</summary>
-  <p class="controls__message" role="status"></p>
-  <div class="controls__panels">
-    <div class="controls__panel controls__panel--flight" tabindex="-1">
-      <div class="controls__group" role="group" aria-labelledby="controls-pointing">
-        <span class="controls__label" id="controls-pointing">Pointing</span>
-        <button type="button" data-command="pointing" value="sun">Sun</button>
-        <button type="button" data-command="pointing" value="planet">Planet</button>
-        <button type="button" data-command="pointing" value="travel">Forward</button>
+<div class="console">
+  <dl class="telemetry">
+    <div><dt>Orbit</dt><dd data-field="orbit">--</dd></div>
+    <div><dt>Altitude</dt><dd data-field="altitude">--</dd></div>
+    <div><dt>Status</dt><dd data-field="status">--</dd></div>
+    <div><dt>Jets</dt><dd data-field="jets">--</dd></div>
+    <div><dt>Pointing error</dt><dd data-field="error">--</dd></div>
+    <div><dt>Wheel load</dt><dd data-field="wheels">--</dd></div>
+    <div><dt>Signal</dt><dd class="telemetry__signal" data-field="signal">--</dd></div>
+    <div><dt data-field="nextLabel">Signal loss in</dt><dd data-field="next">--</dd></div>
+  </dl>
+  <details class="controls" hidden>
+    <summary>
+      <span class="controls__open">Command the satellite</span>
+      <span class="controls__close">Back to telemetry</span>
+    </summary>
+    <p class="controls__message" role="status"></p>
+    <div class="controls__panels">
+      <div class="controls__panel controls__panel--flight" tabindex="-1">
+        <div class="controls__group" role="group" aria-labelledby="controls-pointing">
+          <span class="controls__label" id="controls-pointing">Pointing</span>
+          <button type="button" data-command="pointing" value="sun">Sun</button>
+          <button type="button" data-command="pointing" value="planet">Planet</button>
+          <button type="button" data-command="pointing" value="travel">Forward</button>
+        </div>
+        <div class="controls__group" role="group" aria-labelledby="controls-orbit">
+          <span class="controls__label" id="controls-orbit">Orbit</span>
+          <button type="button" data-command="orbit" value="low">Low</button>
+          <button type="button" data-command="orbit" value="middle">Middle</button>
+          <button type="button" data-command="orbit" value="high">High</button>
+        </div>
+        <div class="controls__group">
+          <span class="controls__label">Wheels</span>
+          <button type="button" class="controls__unload">Unload</button>
+        </div>
+        <div class="controls__group controls__group--trouble">
+          <span class="controls__label">Trouble</span>
+          <button type="button" class="controls__fault">Cause a fault</button>
+        </div>
       </div>
-      <div class="controls__group" role="group" aria-labelledby="controls-orbit">
-        <span class="controls__label" id="controls-orbit">Orbit</span>
-        <button type="button" data-command="orbit" value="low">Low</button>
-        <button type="button" data-command="orbit" value="middle">Middle</button>
-        <button type="button" data-command="orbit" value="high">High</button>
-      </div>
-      <div class="controls__group">
-        <span class="controls__label">Wheels</span>
-        <button type="button" class="controls__unload">Unload</button>
-      </div>
-      <div class="controls__group">
-        <span class="controls__label">Trouble</span>
-        <button type="button" class="controls__fault">Cause a fault</button>
+      <div class="controls__panel controls__panel--repair" tabindex="-1" inert>
+        <div class="controls__group" role="group" aria-labelledby="controls-fix">
+          <span class="controls__label" id="controls-fix">Fix</span>
+          <button type="button" data-fix="closeValves">Close jet valves</button>
+          <button type="button" data-fix="restartWheels">Restart wheels</button>
+          <button type="button" data-fix="reboot">Reboot computer</button>
+          <button type="button" data-fix="switchRadio">Switch radio</button>
+        </div>
       </div>
     </div>
-    <div class="controls__panel controls__panel--repair" tabindex="-1" inert>
-      <div class="controls__group" role="group" aria-labelledby="controls-fix">
-        <span class="controls__label" id="controls-fix">Fix</span>
-        <button type="button" data-fix="closeValves">Close jet valves</button>
-        <button type="button" data-fix="restartWheels">Restart wheels</button>
-        <button type="button" data-fix="reboot">Reboot computer</button>
-        <button type="button" data-fix="switchRadio">Switch radio</button>
-      </div>
-    </div>
-  </div>
-</details>
+  </details>
+</div>
 {{ with resources.Get "satellite/ui/main.ts" | js.Build (dict "minify" true "targetPath" "satellite.js") | fingerprint }}
   <script src="{{ .RelPermalink }}"></script>
 {{ end }}
