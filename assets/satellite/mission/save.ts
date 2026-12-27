@@ -1,9 +1,9 @@
 import type { Motion } from "../physics/index.ts";
 import type { Command, OrbitName, Pointing } from "../protocol/index.ts";
 import { POINTINGS } from "../protocol/index.ts";
-import { type Flight, type Maneuver, ORBITS } from "../satellite/index.ts";
+import { type Flight, type Maneuver, ORBITS, initialHealth } from "../satellite/index.ts";
 import { initialSchedule } from "./schedule.ts";
-import { type Mission, initialState, initialTrouble } from "./state.ts";
+import { type Mission, initialState, initialTrouble, switchOn } from "./state.ts";
 
 // Raise this when a change to the state makes older saves mean something else.
 const VERSION = 1;
@@ -48,7 +48,8 @@ const parseManeuver = (value: unknown): Maneuver | null => {
   }
 };
 
-const parseFlight = (value: unknown): Flight | null => {
+// Safe mode does not come back, because the fault behind it does not either.
+const parseFlight = (value: unknown, motion: Motion): Flight | null => {
   if (!isFields(value)) return null;
   const { targetRadius, orbit, pointing, slewing, jets, previousGoal, unload, unloading, unloadSeconds } = value;
   const maneuver = parseManeuver(value["maneuver"]);
@@ -56,7 +57,20 @@ const parseFlight = (value: unknown): Flight | null => {
   if (!isTargetRadius(targetRadius) || !isJets(jets)) return null;
   if (!isNumber(previousGoal) || !isNumber(unloadSeconds)) return null;
   if (!isBoolean(slewing) || !isBoolean(unload) || !isBoolean(unloading)) return null;
-  return { maneuver, targetRadius, orbit, pointing, slewing, jets, previousGoal, unload, unloading, unloadSeconds };
+  const health = initialHealth(motion);
+  return {
+    maneuver,
+    targetRadius,
+    orbit,
+    pointing,
+    slewing,
+    jets,
+    previousGoal,
+    unload,
+    unloading,
+    unloadSeconds,
+    health,
+  };
 };
 
 // Leaves out a waiting fix, because the fault it was for does not come back.
@@ -78,14 +92,14 @@ const parseMission = (saved: unknown, seed: number): Mission | null => {
   const { ground, trouble } = saved;
   if (!isFields(ground) || !isFields(trouble)) return null;
   const motion = parseMotion(saved["motion"]);
-  const flight = parseFlight(saved["flight"]);
+  if (motion === null) return null;
+  const flight = parseFlight(saved["flight"], motion);
   const pending = parsePending(ground["pending"]);
   const recoveries = trouble["recoveries"];
-  if (motion === null || flight === null || pending === null) return null;
+  if (flight === null || pending === null) return null;
   if (!isNumber(recoveries) || recoveries < 0) return null;
   return {
-    motion,
-    flight,
+    ...switchOn({ motion, flight }),
     ground: { pending },
     trouble: { ...initialTrouble(), recoveries },
     schedule: initialSchedule(seed),

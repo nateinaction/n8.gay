@@ -1,5 +1,6 @@
-// The flight computer: modes, pointing and burns. It must never learn which fault
-// has been injected, only whether it is in safe mode.
+// The flight computer. Each step it reads the sensors and answers with orders for
+// the actuators. It knows nothing else: not what is really happening, and not that
+// faults exist, only that a reading can disagree with what it expected.
 import {
   type Motion,
   STEP,
@@ -8,28 +9,42 @@ import {
   energy,
   orbitShape,
   project,
-  stepCircular,
-  stepFree,
   velocityInView,
   wrap,
 } from "../physics/index.ts";
-import type { OrbitName, Pointing, Status } from "../protocol/index.ts";
+import type { OrbitName, Pointing, Status, Telemetry } from "../protocol/index.ts";
 
 export const ORBITS: Readonly<Record<OrbitName, number>> = { low: 104, middle: 136, high: 160 };
 
 const ENGINE_ACCELERATION = 1.6;
-const JET_ACCELERATION = 150;
+export const JET_ACCELERATION = 150;
 const MAX_SLEW_RATE = 100;
 // Above this error the cold gas jets turn the satellite. Below it, reaction
 // wheels hold it on target without firing anything.
 const SLEW_THRESHOLD = 12;
+// What the wheels manage by themselves in safe mode, which leaves the jets off.
+const WHEEL_TURN = { maxRate: 30, acceleration: 40 };
 
 const FULL_LOAD = 0.8;
 // Enough room for the longest orbit change, which cannot stop to unload.
 const MAX_LOAD_BEFORE_BURN = 0.45;
 const EMPTY_LOAD = 0.1;
-const UNLOAD_RATE = 0.35;
+export const UNLOAD_RATE = 0.35;
 const PULSE = { period: 0.6, on: 0.25 };
+
+// Facing the planet or forward is a steady turn in the orbit plane, which takes
+// no torque to keep up, so tracking adds nothing to the wheels. It only looks
+// uneven because of the viewing angle. What loads them is a constant disturbance,
+// sped up from the hours it would really take, and a main engine that pushes
+// slightly off center.
+export const DISTURBANCE_LOAD_RATE = 0.012;
+export const BURN_LOAD_RATE = 0.04;
+
+// How far a reading may be from the expected one, and how long the readings must
+// disagree with the current mode before it changes.
+const LOAD_TOLERANCE = (DISTURBANCE_LOAD_RATE / 2) * STEP;
+const RATE_TOLERANCE = 0.1;
+const DOUBT_SECONDS = 0.5;
 
 export type Direction = -1 | 1;
 export type Jets = -1 | 0 | 1;
@@ -40,6 +55,15 @@ export type TransferPhase = "align" | "firstBurn" | "coast" | "secondBurn";
 export type Maneuver =
   | { readonly phase: "circular" }
   | { readonly phase: TransferPhase; readonly direction: Direction };
+
+export type Health = {
+  readonly safeMode: boolean;
+  // How long the readings have disagreed with the mode.
+  readonly doubtSeconds: number;
+  // What the sensors should read next, if everything does as ordered.
+  readonly expectedLoad: number;
+  readonly expectedRate: number;
+};
 
 export type Flight = {
   readonly maneuver: Maneuver;
@@ -52,11 +76,33 @@ export type Flight = {
   readonly unload: boolean;
   readonly unloading: boolean;
   readonly unloadSeconds: number;
+  readonly health: Health;
 };
 
-export type Craft = { readonly motion: Motion; readonly flight: Flight };
+export type Sensors = Motion & {
+  readonly jetsFiring: boolean;
+  readonly transmitterFailed: boolean;
+};
 
-export const initialFlight = (): Flight => ({
+export type Actuators = {
+  // The jets speed a turn up or slow it down. The wheels turn by an exact amount.
+  readonly turn:
+    | { readonly by: "jets"; readonly jets: Jets }
+    | { readonly by: "wheels"; readonly degrees: number; readonly rate: number };
+  // Whether the jets push against the wheels as they spin down.
+  readonly unload: boolean;
+  // Hold a circular orbit, or fall freely with the engine pushing along the path.
+  readonly orbit: { readonly holdRadius: number } | { readonly thrust: number };
+};
+
+export const initialHealth = ({ wheelLoad, attitudeRate }: Motion): Health => ({
+  safeMode: false,
+  doubtSeconds: 0,
+  expectedLoad: wheelLoad + DISTURBANCE_LOAD_RATE * STEP,
+  expectedRate: attitudeRate,
+});
+
+export const initialFlight = (motion: Motion): Flight => ({
   maneuver: { phase: "circular" },
   targetRadius: ORBITS.middle,
   orbit: "middle",
@@ -67,6 +113,7 @@ export const initialFlight = (): Flight => ({
   unload: false,
   unloading: false,
   unloadSeconds: 0,
+  health: initialHealth(motion),
 });
 
 const signOf = (value: number): Jets => {
@@ -82,9 +129,9 @@ export const isBurning = ({ maneuver }: Flight): boolean =>
 // attitude 0 points at the sun.
 const aim = (x: number, y: number): number => degrees(Math.atan2(y, x)) + 135;
 
-export const goalAttitude = (world: World, { motion, flight }: Craft, safeMode: boolean): number => {
+const goalAttitude = (world: World, flight: Flight, sensors: Sensors): number => {
   const forward = () => {
-    const { x, y } = velocityInView(world.observer, motion);
+    const { x, y } = velocityInView(world.observer, sensors);
     return aim(x, y);
   };
   if (flight.maneuver.phase !== "circular") {
@@ -92,67 +139,102 @@ export const goalAttitude = (world: World, { motion, flight }: Craft, safeMode: 
     return forward() + (flight.maneuver.direction > 0 ? 0 : 180);
   }
   // Safe mode faces the sun, to keep the batteries charged.
-  if (flight.pointing === "sun" || safeMode) return 0;
+  if (flight.pointing === "sun" || flight.health.safeMode) return 0;
   if (flight.pointing === "travel") return forward();
-  const { x, y } = project(world.observer, motion.radius, motion.angle);
+  const { x, y } = project(world.observer, sensors.radius, sensors.angle);
   return aim(-x, -y);
 };
 
-export const pointingError = (world: World, craft: Craft, safeMode: boolean): number =>
-  Math.abs(wrap(goalAttitude(world, craft, safeMode) - craft.motion.attitude));
+const pointingError = (world: World, flight: Flight, sensors: Sensors): number =>
+  Math.abs(wrap(goalAttitude(world, flight, sensors) - sensors.attitude));
 
-export const steer = (world: World, craft: Craft, safeMode: boolean): Craft => {
-  const { motion, flight } = craft;
-  const goal = goalAttitude(world, craft, safeMode);
-  const error = wrap(goal - motion.attitude);
+const clamp = (value: number, limit: number): number => Math.max(-limit, Math.min(limit, value));
+
+// Whether something is wrong with the satellite, as far as the sensors can tell.
+const isOdd = ({ expectedLoad, expectedRate }: Health, sensors: Sensors): boolean => {
+  // Full wheels stop loading, which is no surprise.
+  const loadsOddly = sensors.wheelLoad < 1 && Math.abs(sensors.wheelLoad - expectedLoad) > LOAD_TOLERANCE;
+  const turnsOddly = Math.abs(sensors.attitudeRate - expectedRate) > RATE_TOLERANCE;
+  return sensors.transmitterFailed || loadsOddly || turnsOddly;
+};
+
+// Enters safe mode when the readings stay odd, and leaves it when they stay good.
+const checkHealth = (flight: Flight, sensors: Sensors): Flight => {
+  const { health } = flight;
+  if (isOdd(health, sensors) === health.safeMode) return { ...flight, health: { ...health, doubtSeconds: 0 } };
+  const doubtSeconds = health.doubtSeconds + STEP;
+  return doubtSeconds < DOUBT_SECONDS
+    ? { ...flight, health: { ...health, doubtSeconds } }
+    : { ...flight, health: { ...health, safeMode: !health.safeMode, doubtSeconds: 0 } };
+};
+
+// The rate at which the satellite should be turning after an order.
+const orderedRate = (turn: Actuators["turn"], { attitudeRate }: Sensors): number =>
+  turn.by === "wheels" ? turn.rate : attitudeRate + turn.jets * JET_ACCELERATION * STEP;
+
+type Steering = { readonly flight: Flight; readonly turn: Actuators["turn"] };
+
+// With something broken, firing the jets could make it worse.
+const steerWithWheels = (flight: Flight, sensors: Sensors, goal: number): Steering => {
+  const wanted = clamp(wrap(goal - sensors.attitude), WHEEL_TURN.maxRate);
+  const change = clamp(wanted - sensors.attitudeRate, WHEEL_TURN.acceleration * STEP);
+  const rate = sensors.attitudeRate + change;
+  return {
+    flight: { ...flight, previousGoal: goal, jets: 0, slewing: false },
+    turn: { by: "wheels", degrees: rate * STEP, rate },
+  };
+};
+
+const steer = (world: World, flight: Flight, sensors: Sensors): Steering => {
+  const goal = goalAttitude(world, flight, sensors);
+  if (flight.health.safeMode) return steerWithWheels(flight, sensors, goal);
+  const error = wrap(goal - sensors.attitude);
   const goalRate = wrap(goal - flight.previousGoal) / STEP;
   // A new command moves the goal at once, which is not a rate to match.
   const trackRate = Math.abs(goalRate) > 2 * MAX_SLEW_RATE ? 0 : goalRate;
 
   if (!flight.slewing && Math.abs(error) < SLEW_THRESHOLD) {
-    const move = trackRate * STEP + error * Math.min(1, 8 * STEP);
     return {
-      motion: { ...motion, attitude: wrap(motion.attitude + move), attitudeRate: trackRate },
       flight: { ...flight, previousGoal: goal, jets: 0 },
+      turn: { by: "wheels", degrees: trackRate * STEP + error * Math.min(1, 8 * STEP), rate: trackRate },
     };
   }
 
   // Turn as fast as still allows stopping on the goal, coasting in between.
   const stoppable = Math.sqrt(1.2 * JET_ACCELERATION * Math.abs(error));
   const wanted = trackRate + Math.sign(error) * Math.min(MAX_SLEW_RATE, stoppable);
-  const rateError = wanted - motion.attitudeRate;
+  const rateError = wanted - sensors.attitudeRate;
   const fires = Math.abs(rateError) > (flight.jets === signOf(rateError) ? 2 : 12);
   const jets = fires ? signOf(rateError) : 0;
-  const attitudeRate = motion.attitudeRate + jets * JET_ACCELERATION * STEP;
-  const settled = Math.abs(error) < 2 && Math.abs(attitudeRate - trackRate) < 25;
+  const nextRate = sensors.attitudeRate + jets * JET_ACCELERATION * STEP;
+  const settled = Math.abs(error) < 2 && Math.abs(nextRate - trackRate) < 25;
   return {
-    motion: { ...motion, attitude: wrap(motion.attitude + attitudeRate * STEP), attitudeRate },
     flight: { ...flight, previousGoal: goal, jets: settled ? 0 : jets, slewing: !settled },
+    turn: { by: "jets", jets },
   };
 };
 
-const startTransfer = (motion: Motion, flight: Flight, safeMode: boolean): Flight => {
-  if (safeMode) return flight;
+const startTransfer = (flight: Flight, sensors: Sensors): Flight => {
+  if (flight.health.safeMode) return flight;
   const targetRadius = ORBITS[flight.orbit];
   if (targetRadius === flight.targetRadius || flight.unloading) return flight;
-  if (motion.wheelLoad > MAX_LOAD_BEFORE_BURN) return { ...flight, unload: true };
-  return { ...flight, targetRadius, maneuver: { phase: "align", direction: targetRadius > motion.radius ? 1 : -1 } };
+  if (sensors.wheelLoad > MAX_LOAD_BEFORE_BURN) return { ...flight, unload: true };
+  return { ...flight, targetRadius, maneuver: { phase: "align", direction: targetRadius > sensors.radius ? 1 : -1 } };
 };
 
-const isPhaseDone = (world: World, craft: Craft, phase: TransferPhase, direction: Direction, safeMode: boolean) => {
-  const { motion, flight } = craft;
+const isPhaseDone = (world: World, flight: Flight, sensors: Sensors, phase: TransferPhase, direction: Direction) => {
   const { planet } = world;
   switch (phase) {
     case "align":
-      return !flight.slewing && pointingError(world, craft, safeMode) < 3;
+      return !flight.slewing && pointingError(world, flight, sensors) < 3;
     case "firstBurn": {
-      const { size, eccentricity } = orbitShape(planet, motion);
+      const { size, eccentricity } = orbitShape(planet, sensors);
       return direction * (size / (1 - direction * eccentricity) - flight.targetRadius) >= 0;
     }
     case "coast":
-      return direction * motion.radialSpeed <= 0;
+      return direction * sensors.radialSpeed <= 0;
     case "secondBurn":
-      return direction * (energy(planet, motion) + planet.gravity / (2 * flight.targetRadius)) >= 0;
+      return direction * (energy(planet, sensors) + planet.gravity / (2 * flight.targetRadius)) >= 0;
   }
 };
 
@@ -163,68 +245,99 @@ const NEXT_PHASE = {
   secondBurn: "circular",
 } as const satisfies Record<TransferPhase, Maneuver["phase"]>;
 
-export const navigate = (world: World, craft: Craft, safeMode: boolean): Craft => {
-  const { motion, flight } = craft;
+const navigate = (world: World, flight: Flight, sensors: Sensors): Flight => {
   const { maneuver } = flight;
-  if (maneuver.phase === "circular") return { motion, flight: startTransfer(motion, flight, safeMode) };
-  if (!isPhaseDone(world, craft, maneuver.phase, maneuver.direction, safeMode)) return craft;
+  if (maneuver.phase === "circular") return startTransfer(flight, sensors);
+  if (!isPhaseDone(world, flight, sensors, maneuver.phase, maneuver.direction)) return flight;
   const phase = NEXT_PHASE[maneuver.phase];
-  const next: Maneuver = phase === "circular" ? { phase } : { phase, direction: maneuver.direction };
-  return { motion, flight: { ...flight, maneuver: next } };
+  return { ...flight, maneuver: phase === "circular" ? { phase } : { phase, direction: maneuver.direction } };
 };
 
-export const propel = ({ planet }: World, { motion, flight }: Craft): Motion => {
-  const { maneuver } = flight;
-  if (maneuver.phase === "circular") return stepCircular(planet, motion, flight.targetRadius);
-  if (maneuver.phase === "align") {
-    // Hold the height until the engine points the right way.
-    return stepCircular(planet, motion, motion.radius);
+const steerOrbit = ({ maneuver, targetRadius }: Flight, { radius }: Sensors): Actuators["orbit"] => {
+  switch (maneuver.phase) {
+    case "circular":
+      return { holdRadius: targetRadius };
+    case "align":
+      // Hold the height until the engine points the right way.
+      return { holdRadius: radius };
+    case "coast":
+      return { thrust: 0 };
+    case "firstBurn":
+    case "secondBurn":
+      return { thrust: maneuver.direction * ENGINE_ACCELERATION };
   }
-  return stepFree(planet, motion, isBurning(flight) ? maneuver.direction * ENGINE_ACCELERATION : 0);
 };
 
-export const canUnload = ({ wheelLoad }: Motion): boolean => wheelLoad > 2 * EMPTY_LOAD;
+export const canUnload = ({ wheelLoad }: { readonly wheelLoad: number }): boolean => wheelLoad > 2 * EMPTY_LOAD;
 
 // The jets take the load off in pulses, against the wheels as they spin down, so
-// the satellite stays on target. Slews and orbit changes go first.
-export const manageWheels = (craft: Craft, safeMode: boolean): Craft => {
-  const { motion, flight } = craft;
-  if (flight.slewing || flight.maneuver.phase !== "circular" || safeMode) return craft;
+// the satellite stays on target. Slews and orbit changes go first, and safe mode
+// leaves the jets off.
+const manageWheels = (flight: Flight, sensors: Sensors): { readonly flight: Flight; readonly unload: boolean } => {
+  const isBusy = flight.slewing || flight.maneuver.phase !== "circular";
+  if (isBusy || flight.health.safeMode) return { flight, unload: false };
   if (!flight.unloading) {
-    const wanted = flight.unload || motion.wheelLoad >= FULL_LOAD;
-    return { motion, flight: { ...flight, unload: false, unloading: wanted && canUnload(motion), unloadSeconds: 0 } };
+    const wanted = flight.unload || sensors.wheelLoad >= FULL_LOAD;
+    const unloading = wanted && canUnload(sensors);
+    return { flight: { ...flight, unload: false, unloading, unloadSeconds: 0 }, unload: false };
   }
   const firing = flight.unloadSeconds % PULSE.period < PULSE.on;
-  const wheelLoad = motion.wheelLoad - (firing ? UNLOAD_RATE * STEP : 0);
   return {
-    motion: { ...motion, wheelLoad },
     flight: {
       ...flight,
       jets: firing ? -1 : 0,
       unloadSeconds: flight.unloadSeconds + STEP,
-      unloading: wheelLoad > EMPTY_LOAD,
+      unloading: sensors.wheelLoad - (firing ? UNLOAD_RATE * STEP : 0) > EMPTY_LOAD,
     },
+    unload: firing,
+  };
+};
+
+export const fly = (
+  world: World,
+  before: Flight,
+  sensors: Sensors,
+): { readonly flight: Flight; readonly actuators: Actuators } => {
+  const navigated = navigate(world, checkHealth(before, sensors), sensors);
+  const steering = steer(world, navigated, sensors);
+  const { flight, unload } = manageWheels(steering.flight, sensors);
+  const loadRate = DISTURBANCE_LOAD_RATE + (isBurning(flight) ? BURN_LOAD_RATE : 0) - (unload ? UNLOAD_RATE : 0);
+  const expectedLoad = sensors.wheelLoad + loadRate * STEP;
+  return {
+    flight: {
+      ...flight,
+      health: { ...flight.health, expectedLoad, expectedRate: orderedRate(steering.turn, sensors) },
+    },
+    actuators: { turn: steering.turn, unload, orbit: steerOrbit(flight, sensors) },
   };
 };
 
 // Nothing left to do, and nothing asked for.
-export const isIdle = (world: World, craft: Craft): boolean => {
-  const { motion, flight } = craft;
-  return (
-    flight.maneuver.phase === "circular" &&
-    !flight.slewing &&
-    !flight.unloading &&
-    !flight.unload &&
-    ORBITS[flight.orbit] === flight.targetRadius &&
-    Math.abs(motion.radius - flight.targetRadius) < 0.1 &&
-    pointingError(world, craft, false) < SLEW_THRESHOLD
-  );
-};
+export const isIdle = (world: World, flight: Flight, sensors: Sensors): boolean =>
+  flight.maneuver.phase === "circular" &&
+  !flight.health.safeMode &&
+  !flight.slewing &&
+  !flight.unloading &&
+  !flight.unload &&
+  ORBITS[flight.orbit] === flight.targetRadius &&
+  Math.abs(sensors.radius - flight.targetRadius) < 0.1 &&
+  pointingError(world, flight, sensors) < SLEW_THRESHOLD;
 
-export const describe = (flight: Flight, safeMode: boolean): Status => {
-  if (safeMode) return "safeMode";
+const describe = (flight: Flight): Status => {
+  if (flight.health.safeMode) return "safeMode";
   if (isBurning(flight)) return "mainBurn";
   if (flight.slewing) return "slewing";
   if (flight.unloading) return "unloading";
   return flight.maneuver.phase === "circular" ? "nominal" : "coasting";
 };
+
+export const report = (world: World, flight: Flight, sensors: Sensors): Telemetry => ({
+  radius: sensors.radius,
+  radialSpeed: sensors.radialSpeed,
+  momentum: sensors.momentum,
+  angle: sensors.angle,
+  status: describe(flight),
+  jetsFiring: sensors.jetsFiring,
+  pointingError: pointingError(world, flight, sensors),
+  wheelLoad: sensors.wheelLoad,
+});
