@@ -17,12 +17,16 @@ const ALLOWED = {
   ui: ["mission", "protocol"],
 };
 
-const sources = readdirSync(ROOT, { recursive: true }).filter((file) => file.endsWith(".ts")).sort();
+const sources = readdirSync(ROOT, { recursive: true })
+  .filter((file) => file.endsWith(".ts"))
+  .toSorted();
+
+const stripComments = (source) => source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
 
 // Every import form ends in a quoted specifier after `from`, `import` or `import(`.
 const importsOf = (file) =>
   Array.from(
-    readFileSync(path.join(ROOT, file), "utf8").matchAll(/\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g),
+    stripComments(readFileSync(path.join(ROOT, file), "utf8")).matchAll(/\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g),
     ([, specifier]) => specifier,
   );
 
@@ -39,17 +43,29 @@ const problemWith = (file, specifier) => {
 
 describe("satellite module imports", () => {
   it("finds a known folder for every source file", () => {
-    assert.deepEqual([...new Set(sources.map((file) => file.split(path.sep)[0]))].sort(), Object.keys(ALLOWED).sort());
+    assert.deepEqual(
+      [...new Set(sources.map((file) => file.split(path.sep)[0]))].toSorted(),
+      Object.keys(ALLOWED).toSorted(),
+    );
   });
 
   for (const file of sources) {
     it(`${file} stays within its module's limits`, () => {
       const problems = importsOf(file).map((specifier) => [specifier, problemWith(file, specifier)]);
-      assert.deepEqual(problems.filter(([, problem]) => problem !== null), []);
+      assert.deepEqual(
+        problems.filter(([, problem]) => problem !== null),
+        [],
+      );
     });
   }
 
   it("the flight software cannot see the hardware, which knows about faults", () => {
-    assert.ok(!importsOf(path.join("satellite", "flightSoftware.ts")).includes("./hardware.ts"));
+    const fsw = path.join("satellite", "flightSoftware.ts");
+    const targets = importsOf(fsw).map((specifier) => path.normalize(path.join(path.dirname(fsw), specifier)));
+    assert.ok(
+      !targets.some(
+        (target) => target === path.join("satellite", "hardware.ts") || target === path.join("satellite", "hardware"),
+      ),
+    );
   });
 });

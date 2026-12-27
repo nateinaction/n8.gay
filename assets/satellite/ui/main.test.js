@@ -2,12 +2,11 @@
 // reduced-motion behavior, focus management, and localStorage persistence.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+
 import { FAULTS, ORBITS } from "../mission/index.ts";
 import { POINTINGS } from "../protocol/index.ts";
 
-const TELEMETRY_FIELDS = [
-  "orbit", "altitude", "status", "jets", "error", "wheels", "signal", "nextLabel", "next",
-];
+const TELEMETRY_FIELDS = ["orbit", "altitude", "status", "jets", "error", "wheels", "signal", "nextLabel", "next"];
 const FIX_NAMES = Object.keys(FAULTS).map((name) => FAULTS[name].fix);
 
 let nextModuleCase = 0;
@@ -76,7 +75,13 @@ const createStorage = ({ initial = {}, throws = false } = {}) => {
   };
 };
 
-const createHarness = ({ reducedMotion = false, initialStorage = {}, storageThrows = false, omitSelector = null, random = null } = {}) => {
+const createHarness = ({
+  reducedMotion = false,
+  initialStorage = {},
+  storageThrows = false,
+  omitSelector = null,
+  random = null,
+} = {}) => {
   const doc = { activeElement: null };
   const craft = createElement(doc);
   const far = createElement(doc);
@@ -168,9 +173,30 @@ const createHarness = ({ reducedMotion = false, initialStorage = {}, storageThro
   const fixButton = (fix) => fixes.find((b) => b.dataset.fix === fix);
 
   return {
-    doc, craft, far, near, rings, panel, fields, controls, flightPanel, repairPanel,
-    choices, unload, fault, fixes, message, storage, media,
-    advanceFrames, triggerPagehide, setReducedMotion, savedState, readout, choiceButton, fixButton,
+    doc,
+    craft,
+    far,
+    near,
+    rings,
+    panel,
+    fields,
+    controls,
+    flightPanel,
+    repairPanel,
+    choices,
+    unload,
+    fault,
+    fixes,
+    message,
+    storage,
+    media,
+    advanceFrames,
+    triggerPagehide,
+    setReducedMotion,
+    savedState,
+    readout,
+    choiceButton,
+    fixButton,
     install: () => {
       const saved = {
         document: globalThis.document,
@@ -285,10 +311,7 @@ describe("satellite page controller (main.ts)", () => {
       assert.equal(h.craft.parentNode, h.far);
 
       h.choiceButton("pointing", "planet").click();
-      assert.equal(
-        h.message.textContent,
-        "No signal. The command will go out when the satellite is back in view.",
-      );
+      assert.equal(h.message.textContent, "No signal. The command will go out when the satellite is back in view.");
 
       // Advance until signal returns and the queued command is delivered.
       for (let i = 0; i < 400 && h.message.textContent !== "Signal is back. Command received."; i += 1) {
@@ -432,7 +455,7 @@ describe("satellite page controller (main.ts)", () => {
         assert.equal(h.craft.dataset.jets, side);
         seen.add(side);
       }
-      assert.deepEqual([...seen].sort(), ["left", "off", "right"]);
+      assert.deepEqual([...seen].toSorted(), ["left", "off", "right"]);
     } finally {
       h.cleanup();
     }
@@ -472,10 +495,18 @@ describe("satellite page controller (main.ts)", () => {
 
 describe("a page that does not match the script", () => {
   for (const [name, spoil] of Object.entries({
-    "a telemetry field": (h) => { h.fields[0].dataset.field = "speed"; },
-    "a command": (h) => { h.choices[0].dataset.command = "launch"; },
-    "a command's value": (h) => { h.choices[0].value = "moon"; },
-    "a fix": (h) => { h.fixes[0].dataset.fix = "kick"; },
+    "a telemetry field": (h) => {
+      h.fields[0].dataset.field = "speed";
+    },
+    "a command": (h) => {
+      h.choices[0].dataset.command = "launch";
+    },
+    "a command's value": (h) => {
+      h.choices[0].value = "moon";
+    },
+    "a fix": (h) => {
+      h.fixes[0].dataset.fix = "kick";
+    },
   })) {
     it(`fails loudly for ${name} it does not know`, async () => {
       await assert.rejects(() => boot({ spoil }), /satellite: the page has an unknown value/);
@@ -483,13 +514,14 @@ describe("a page that does not match the script", () => {
   }
 });
 
+const isBroken = (h) => !h.repairPanel.inert;
+
 describe("when faults start by themselves", () => {
   const FRAME_MS = 50;
   // A fault that is due still waits for quiet flight with a signal.
   const MAX_WAIT_SECONDS = 60;
 
   const fly = (h, seconds) => h.advanceFrames(Math.round((seconds * 1000) / FRAME_MS), FRAME_MS);
-  const isBroken = (h) => !h.repairPanel.inert;
   const waitForFault = (h) => {
     for (let i = 0; i < MAX_WAIT_SECONDS && !isBroken(h); i += 1) fly(h, 1);
     assert.ok(isBroken(h), `no fault within ${MAX_WAIT_SECONDS} s of when it was due`);
@@ -506,7 +538,10 @@ describe("when faults start by themselves", () => {
     }
   });
 
-  for (const { random, least } of [{ random: 0, least: 50 }, { random: 0.99, least: 99 }]) {
+  for (const { random, least } of [
+    { random: 0, least: 50 },
+    { random: 0.99, least: 99 },
+  ]) {
     it(`leave at least ${least} s of calm after a command when the draw is ${random}`, async () => {
       const h = await boot({ random });
       try {

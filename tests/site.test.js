@@ -6,6 +6,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { FAULTS, ORBITS } from "../assets/satellite/mission/index.ts";
 import { POINTINGS } from "../assets/satellite/protocol/index.ts";
 import { READOUT_FIELDS } from "../assets/satellite/ui/format.ts";
@@ -32,12 +33,13 @@ const walkFiles = (dir, maxDepth = 8) => {
 // Every opening tag's attributes. Enough for Hugo's own minified output, where
 // quotes are optional; not a general HTML parser.
 const parseElements = (html) =>
-  [...html.matchAll(/<[a-z][\w-]*((?:\s+[\w:-]+(?:=(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*)\s*\/?>/gi)].map(([, attributes]) =>
-    Object.fromEntries(
-      [...attributes.matchAll(/([\w:-]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)].map(
-        ([, name, double, single, bare]) => [name, double ?? single ?? bare ?? ""],
+  [...html.matchAll(/<[a-z][\w-]*((?:\s+[\w:-]+(?:=(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*)\s*\/?>/gi)].map(
+    ([, attributes]) =>
+      Object.fromEntries(
+        [...attributes.matchAll(/([\w:-]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)].map(
+          ([, name, double, single, bare]) => [name, double ?? single ?? bare ?? ""],
+        ),
       ),
-    ),
   );
 
 // The blog list and all its further pages, however many there are.
@@ -157,7 +159,9 @@ describe("homepage contract", () => {
     const config = readFileSync(path.join(REPO_ROOT, "config.toml"), "utf8");
     const setting = (name) => config.match(new RegExp(`^${name} = "([^"]*)"$`, "m"))?.[1];
     assert.ok(html.includes(`<title>${setting("title")} | ${setting("subtitle")}</title>`));
-    assert.ok(html.includes(`rel=canonical href=${SITE_ORIGIN}/`) || html.includes(`rel="canonical" href="${SITE_ORIGIN}/"`));
+    assert.ok(
+      html.includes(`rel=canonical href=${SITE_ORIGIN}/`) || html.includes(`rel="canonical" href="${SITE_ORIGIN}/"`),
+    );
     assert.ok(html.includes("Content-Security-Policy"));
     assert.match(html, /style\.css\?v=[a-f0-9]+/);
     assert.match(html, /sky\.js\?v=[a-f0-9]+/);
@@ -177,18 +181,31 @@ describe("homepage contract", () => {
     const choices = (name) => elements.filter((el) => el["data-command"] === name).map((el) => el.value);
 
     for (const name of [
-      "spacecraft", "orbit__far", "orbit__near", "telemetry", "controls", "controls__unload",
-      "controls__fault", "controls__panel--flight", "controls__panel--repair", "controls__message",
+      "spacecraft",
+      "orbit__far",
+      "orbit__near",
+      "telemetry",
+      "controls",
+      "controls__unload",
+      "controls__fault",
+      "controls__panel--flight",
+      "controls__panel--repair",
+      "controls__message",
     ]) {
       assert.equal(withClass(name).length, 1, `homepage needs one element with class ${name}`);
     }
     assert.equal(withClass("orbit__ring").length, 2);
 
-    assert.deepEqual(valuesOf("data-field").sort(), [...READOUT_FIELDS].sort());
-    assert.deepEqual(valuesOf("data-fix").sort(), Object.values(FAULTS).map(({ fix }) => fix).sort());
-    assert.deepEqual([...new Set(valuesOf("data-command"))].sort(), ["orbit", "pointing"]);
-    assert.deepEqual(choices("orbit").sort(), Object.keys(ORBITS).sort());
-    assert.deepEqual(choices("pointing").sort(), [...POINTINGS].sort());
+    assert.deepEqual(valuesOf("data-field").toSorted(), [...READOUT_FIELDS].toSorted());
+    assert.deepEqual(
+      valuesOf("data-fix").toSorted(),
+      Object.values(FAULTS)
+        .map(({ fix }) => fix)
+        .toSorted(),
+    );
+    assert.deepEqual([...new Set(valuesOf("data-command"))].toSorted(), ["orbit", "pointing"]);
+    assert.deepEqual(choices("orbit").toSorted(), Object.keys(ORBITS).toSorted());
+    assert.deepEqual(choices("pointing").toSorted(), [...POINTINGS].toSorted());
   });
 
   it("renders every project and upstream PR from data/work.toml", () => {
@@ -207,7 +224,15 @@ describe("homepage contract", () => {
 
 describe("pages, shell, and local asset links", () => {
   it("renders consistent header, footer, and five background star layers across pages", () => {
-    const pages = ["index.html", "about/index.html", "cv/index.html", "attributions/index.html", "qr/index.html", "blog/index.html", "404.html"];
+    const pages = [
+      "index.html",
+      "about/index.html",
+      "cv/index.html",
+      "attributions/index.html",
+      "qr/index.html",
+      "blog/index.html",
+      "404.html",
+    ];
     for (const page of pages) {
       const html = readSiteFile(page);
       assert.ok(html.includes("/about/"), `${page} missing /about/ nav`);

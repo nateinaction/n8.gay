@@ -21,10 +21,12 @@ Run the full check suite (formatting, config checks, workflow lints, spellcheck,
 nix flake check
 ```
 
-To run the Node test suites directly:
+To run the Node test suites, type check, linter, and formatter directly:
 
 ```sh
 tsc    # types only: Node.js and Hugo strip them without checking
+oxlint --config .oxlintrc.json --tsconfig tsconfig.json --type-aware --deny-warnings --report-unused-disable-directives-severity error .
+oxfmt --check assets/satellite/ tests/ static/sky.js
 node --test "assets/satellite/**/*.test.js" "tests/*.test.js"
 ```
 

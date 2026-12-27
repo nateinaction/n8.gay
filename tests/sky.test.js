@@ -7,7 +7,7 @@ import vm from "node:vm";
 
 const SKY_SOURCE = readFileSync(new URL("../static/sky.js", import.meta.url), "utf8");
 
-const runSky = ({ saved = null, playedMs = undefined, storageThrows = false } = {}) => {
+const runSky = ({ saved = null, playedMs, storageThrows = false } = {}) => {
   const store = new Map();
   if (saved !== null) store.set("twinkle-seconds", saved);
   const properties = new Map();

@@ -83,6 +83,23 @@
               excludes = publicExclude;
             };
             taplo.enable = true;
+            oxfmt = {
+              enable = true;
+              stages = [ "pre-commit" ];
+              excludes = publicExclude;
+            };
+            oxlint = {
+              enable = true;
+              excludes = publicExclude;
+              extraPackages = [ pkgs.tsgolint ];
+              settings = {
+                typeAware = true;
+                denyWarnings = true;
+                reportUnusedDisableDirectivesSeverity = "error";
+                tsconfig = "tsconfig.json";
+                configPath = ".oxlintrc.json";
+              };
+            };
           };
           gitOnly = {
             no-commit-to-branch = {
@@ -211,6 +228,9 @@
               pkgs.gitleaks
               pkgs.hugo
               pkgs.nodejs # runs the satellite, sky, and site tests
+              pkgs.oxfmt # formats JS and TS
+              pkgs.oxlint # lints JS and TS
+              pkgs.tsgolint # type-aware backend for oxlint
               pkgs.typescript # checks the satellite's types
 
               # QR code for the site, plus the tools to prove it decodes to what

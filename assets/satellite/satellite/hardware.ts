@@ -3,10 +3,19 @@
 import { type Motion, STEP, type World, wrap } from "../physics/index.ts";
 import type { Telemetry } from "../protocol/index.ts";
 import {
-  type Craft, describe, goalAttitude, isBurning, manageWheels, navigate, pointingError, propel, steer,
+  type Craft,
+  describe,
+  goalAttitude,
+  isBurning,
+  manageWheels,
+  navigate,
+  pointingError,
+  propel,
+  steer,
 } from "./flightSoftware.ts";
 
-export type Fault = "stuckJet" | "stoppedWheel" | "hungComputer" | "deadRadio";
+export const FAULT_NAMES = ["stuckJet", "stoppedWheel", "hungComputer", "deadRadio"] as const;
+export type Fault = (typeof FAULT_NAMES)[number];
 
 // Facing the planet or forward is a steady turn in the orbit plane, which takes
 // no torque to keep up, so tracking adds nothing to the wheels. It only looks

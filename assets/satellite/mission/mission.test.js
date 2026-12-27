@@ -4,13 +4,29 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+
 import { orbitPath as pathOf, project as projectFrom } from "../physics/index.ts";
 import { POINTINGS } from "../protocol/index.ts";
 import { sense } from "../satellite/index.ts";
 import { formatReadout } from "../ui/format.ts";
 import {
-  FAULTS, ORBITS, STEP, canUnload, command, consoleView, hasSignal, initialState, isFaulted, isSettled,
-  isWaiting, requested, restore, save, sceneView, startFault, step,
+  FAULTS,
+  ORBITS,
+  STEP,
+  canUnload,
+  command,
+  consoleView,
+  hasSignal,
+  initialState,
+  isFaulted,
+  isSettled,
+  isWaiting,
+  requested,
+  restore,
+  save,
+  sceneView,
+  startFault,
+  step,
 } from "./index.ts";
 import { WORLD } from "./state.ts";
 
@@ -24,6 +40,7 @@ const RECORDED_FIELDS = ["radius", "angle", "attitude", "wheelLoad"];
 
 const wrap = (angle) => angle - 360 * Math.round(angle / 360);
 const telemetry = (state) => formatReadout(consoleView(state));
+const reportedAngle = (state) => consoleView(state).telemetry.angle;
 // The true error, even while a hung computer repeats an old one.
 const pointingError = (state) => sense(WORLD, state, state.trouble.fault).pointingError;
 const isBurning = (state) => sceneView(state).engineOn;
@@ -124,9 +141,20 @@ const assertSane = (state) => {
   assert.ok(Number.isFinite(x) && Number.isFinite(y), `projection is (${x}, ${y})`);
   assert.ok(Number.isFinite(pointingError(state)), `pointing error is ${pointingError(state)}`);
   assert.ok(Number.isFinite(state.motion.angle), `angle is ${state.motion.angle}`);
-  assert.ok(Number.isFinite(state.motion.wheelLoad) && state.motion.wheelLoad >= 0 && state.motion.wheelLoad <= 1, `wheel load is ${state.motion.wheelLoad}`);
-  assert.ok(Number.isFinite(state.motion.radius) && state.motion.radius > ORBITS.low - 5 && state.motion.radius < ORBITS.high + 5, `radius is ${state.motion.radius}`);
-  assert.ok(Number.isFinite(state.motion.attitude) && Math.abs(state.motion.attitude) <= 180, `attitude is ${state.motion.attitude}`);
+  assert.ok(
+    Number.isFinite(state.motion.wheelLoad) && state.motion.wheelLoad >= 0 && state.motion.wheelLoad <= 1,
+    `wheel load is ${state.motion.wheelLoad}`,
+  );
+  assert.ok(
+    Number.isFinite(state.motion.radius) &&
+      state.motion.radius > ORBITS.low - 5 &&
+      state.motion.radius < ORBITS.high + 5,
+    `radius is ${state.motion.radius}`,
+  );
+  assert.ok(
+    Number.isFinite(state.motion.attitude) && Math.abs(state.motion.attitude) <= 180,
+    `attitude is ${state.motion.attitude}`,
+  );
 };
 
 describe("quiet flight", () => {
@@ -189,11 +217,20 @@ describe("telemetry", () => {
   it("counts down to the moment the signal changes", () => {
     const start = initialState();
     const until = (state, visible) => {
-      const { result } = foldUntil(state, 0, (n) => n + 1, (s) => hasSignal(s) === visible, "signal change");
+      const { result } = foldUntil(
+        state,
+        0,
+        (n) => n + 1,
+        (s) => hasSignal(s) === visible,
+        "signal change",
+      );
       return (result - 1) * STEP;
     };
     const lost = loseSignal(start);
-    for (const [state, visible] of [[start, false], [lost, true]]) {
+    for (const [state, visible] of [
+      [start, false],
+      [lost, true],
+    ]) {
       const shown = Number.parseInt(telemetry(state).next, 10);
       const real = until(state, visible);
       // It looks ahead a degree at a time and rounds up to a second.
@@ -281,11 +318,18 @@ describe("commands", () => {
 
     const fired = [];
     run(command(start, { unload: true }), 1, (state) => fired.push(sceneView(state).jets));
-    assert.deepEqual([...new Set(fired)].sort(), [-1, 0]);
+    assert.deepEqual(
+      [...new Set(fired)].toSorted((a, b) => a - b),
+      [-1, 0],
+    );
   });
 
   it("unloads fairly full wheels before an orbit change", () => {
-    const loaded = runUntil(initialState(), (state) => state.motion.wheelLoad > 0.6 && hasSignal(state), "loaded wheels");
+    const loaded = runUntil(
+      initialState(),
+      (state) => state.motion.wheelLoad > 0.6 && hasSignal(state),
+      "loaded wheels",
+    );
     const burning = runUntil(command(loaded, { orbit: "high" }), isBurning, "burning");
     assert.ok(burning.motion.wheelLoad < 0.2, `wheel load is ${burning.motion.wheelLoad}`);
     // They start at once, well before the load at which they would unload anyway.
@@ -416,9 +460,8 @@ describe("faults", () => {
     assert.equal(telemetry(loseSignal(start)).signal, "Locked");
 
     const cured = tryFix(later, "reboot");
-    const reported = (state) => consoleView(state).telemetry.angle;
-    assert.equal(reported(cured), cured.motion.angle);
-    assert.ok(reported(run(cured, 1)) > reported(cured));
+    assert.equal(reportedAngle(cured), cured.motion.angle);
+    assert.ok(reportedAngle(run(cured, 1)) > reportedAngle(cured));
   });
 
   it("deadRadio loses the signal in plain view", () => {
