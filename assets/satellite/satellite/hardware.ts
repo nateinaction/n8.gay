@@ -11,9 +11,11 @@ import {
   JET_ACCELERATION,
   type Sensors,
   UNLOAD_RATE,
+  driftWithFullWheels,
   fly,
   isIdle as isFlightIdle,
   report,
+  spinUp,
 } from "./flightSoftware.ts";
 
 export const FAULT_NAMES = ["stuckJet", "stoppedWheel", "hungComputer", "deadRadio"] as const;
@@ -29,7 +31,6 @@ type Parts = Pick<Craft, "motion" | "flight">;
 
 const STUCK_JET_LOAD_RATE = 0.12;
 const SPIN_RATE = { stuckJet: 25, stoppedWheel: 4 };
-const SPIN_UP_SECONDS = 1;
 
 const readSensors = ({ motion, flight }: Parts, fault: Fault | null): Sensors => ({
   ...motion,
@@ -64,13 +65,14 @@ const strain = (motion: Motion, { unload, orbit }: Actuators, fault: Fault | nul
   return loadWheels(motion, (isThrusting ? BURN_LOAD_RATE : 0) - (unload ? UNLOAD_RATE : 0), fault);
 };
 
-// How fast the satellite ends up turning when the wheels cannot hold it, or null
-// when they can.
-const driftRate = (motion: Motion, fault: Fault | null): number | null => {
+// How fast the satellite turns next when the wheels cannot hold it, or null when
+// they can.
+const drift = ({ attitude, attitudeRate, wheelLoad }: Motion, fault: Fault | null): number | null => {
   // Away from the sun.
-  if (fault === "stoppedWheel") return (motion.attitude < 0 ? -1 : 1) * SPIN_RATE.stoppedWheel;
-  // The stuck jet pushes counterclockwise.
-  return fault === "stuckJet" && motion.wheelLoad >= 1 ? -SPIN_RATE.stuckJet : null;
+  if (fault === "stoppedWheel") return spinUp(attitudeRate, (attitude < 0 ? -1 : 1) * SPIN_RATE.stoppedWheel);
+  if (wheelLoad < 1) return null;
+  // The stuck jet pushes counterclockwise, like the disturbance but harder.
+  return fault === "stuckJet" ? spinUp(attitudeRate, -SPIN_RATE.stuckJet) : driftWithFullWheels(attitudeRate);
 };
 
 const turnFreely = (motion: Motion, attitudeRate: number): Motion => ({
@@ -81,10 +83,8 @@ const turnFreely = (motion: Motion, attitudeRate: number): Motion => ({
 
 const turn = (motion: Motion, { turn: order }: Actuators, fault: Fault | null): Motion => {
   if (order.by === "jets") return turnFreely(motion, motion.attitudeRate + order.jets * JET_ACCELERATION * STEP);
-  const drift = driftRate(motion, fault);
-  if (drift !== null) {
-    return turnFreely(motion, motion.attitudeRate + ((drift - motion.attitudeRate) * STEP) / SPIN_UP_SECONDS);
-  }
+  const driftingRate = drift(motion, fault);
+  if (driftingRate !== null) return turnFreely(motion, driftingRate);
   return { ...motion, attitude: wrap(motion.attitude + order.degrees), attitudeRate: order.rate };
 };
 

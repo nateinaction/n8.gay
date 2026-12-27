@@ -55,7 +55,7 @@ node --test "assets/satellite/**/*.test.ts" "tests/*.test.ts"
 
 `mission/schedule.ts` draws every fault, and how long until it comes, from a seed. `ui/` picks the seed with the page's only `Math.random()`, so keep new randomness and timers in `mission/`.
 
-`flightSoftware.ts` must not import `hardware.ts`: the flight computer sees only `Sensors`, never a fault. It enters safe mode when the wheel load or turn rate stays different from what it predicted. If you add a push on the satellite in `hardware.ts`, add it to that prediction too, or normal flight trips safe mode.
+`flightSoftware.ts` must not import `hardware.ts`: the flight computer sees only `Sensors`, never a fault. It enters safe mode when the wheel load or turn rate stays different from what it predicted. If you add a push on the satellite in `hardware.ts`, add it to that prediction too, or normal flight trips safe mode. The prediction includes the slow drift that full wheels cause, so that a repaired satellite can leave safe mode and unload them. In safe mode the jets unload the wheels only while the satellite moves as predicted, which rules out a stuck jet or a stopped wheel.
 
 `ground/` knows only the frames it receives and the commands it sends. The readout and the repair panel come from there, so they lag behind the truth on purpose: read `consoleView` or `hasAlarm` in `ui/`, and keep `isFaulted` for the puzzle's own messages. The alarm goes on for a frame that reports safe mode, a frame that repeats, or silence while the satellite should be in view.
 

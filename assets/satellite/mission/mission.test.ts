@@ -650,6 +650,18 @@ describe("faults", () => {
     assert.ok(reportedAngle(run(cured, 1)) > reportedAngle(cured));
   });
 
+  it("hungComputer lets the wheels fill, then slowly drifts until the reboot", () => {
+    const full = runUntil(causeFault("hungComputer"), (s) => s.motion.wheelLoad >= 1, "full wheels");
+    assert.ok(pointingError(full) < 2);
+    const drifting = run(full, 20);
+    assert.ok(Math.abs(drifting.motion.attitudeRate + 4) < 0.01, `attitudeRate is ${drifting.motion.attitudeRate}`);
+    assert.ok(pointingError(drifting) > 45);
+
+    const cured = settleOnConsole(tryFix(drifting, "reboot"));
+    assert.ok(pointingError(cured) < 2);
+    assert.ok(cured.motion.wheelLoad < 0.2, `wheel load is ${cured.motion.wheelLoad}`);
+  });
+
   it("deadRadio loses the signal in plain view", () => {
     const start = step(causeFault("deadRadio"));
     assert.ok(hasSignal(start));
@@ -691,7 +703,8 @@ describe("safe mode", () => {
         // Long enough to fill the wheels, which hides the change in load.
         const later = run(noticed, 90, (state) => {
           assert.ok(isSafe(state));
-          assert.equal(state.flight.jets, 0);
+          // Only a dead radio leaves the jets and wheels fit to use.
+          if (fault !== "deadRadio") assert.equal(state.flight.jets, 0);
         });
         const repaired = tryFix(later, FAULTS[fault].fix);
         assert.ok(!isFaulted(repaired));
@@ -729,6 +742,23 @@ describe("safe mode", () => {
       "nearly full wheels",
     );
     assert.ok(isSafe(run(causeFault("stuckJet", nearlyFull), 1)));
+  });
+
+  it("still unloads the wheels with a dead radio, and stays on target", () => {
+    let unloads = 0;
+    run(causeFault("deadRadio", readyFacing("sun")), 180, (state) => {
+      if (state.flight.jets !== 0) unloads += 1;
+      assert.ok(state.motion.wheelLoad < 0.81, `wheel load is ${state.motion.wheelLoad}`);
+      assert.ok(pointingError(state) < 2);
+    });
+    assert.ok(unloads > 0);
+  });
+
+  it("unloads with a dead radio even while it holds back an orbit change", () => {
+    const held = run(command(run(causeFault("deadRadio"), 0.1), { orbit: "high" }), 180, (state) =>
+      assert.ok(state.motion.wheelLoad < 0.81, `wheel load is ${state.motion.wheelLoad}`),
+    );
+    assert.equal(phaseOf(held), "align");
   });
 
   it("holds an orbit change ordered just before safe mode, and finishes it after repair", () => {
