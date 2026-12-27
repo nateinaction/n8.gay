@@ -2,22 +2,57 @@
 // reduced-motion behavior, focus management, and localStorage persistence.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { FAULTS, ORBITS } from "../mission/index.ts";
-import { POINTINGS } from "../protocol/index.ts";
 
-const TELEMETRY_FIELDS = [
-  "orbit", "altitude", "status", "jets", "error", "wheels", "signal", "nextLabel", "next",
-];
-const FIX_NAMES = Object.keys(FAULTS).map((name) => FAULTS[name].fix);
+import { FAULT_NAMES, FAULTS, type Fault } from "../mission/index.ts";
+import { type Fix, ORBIT_NAMES, POINTINGS } from "../protocol/index.ts";
+import { READOUT_FIELDS } from "./format.ts";
+
+const FIX_NAMES: readonly Fix[] = FAULT_NAMES.map((name) => FAULTS[name].fix);
 
 let nextModuleCase = 0;
 
+type FakeElement = {
+  readonly dataset: Record<string, string | undefined>;
+  value: string;
+  inert: boolean;
+  hidden: boolean;
+  open: boolean;
+  textContent: string;
+  parentNode: FakeElement | null;
+  focusCount: number;
+  getAttribute: (name: string) => string | null;
+  setAttribute: (name: string, val: string) => void;
+  addEventListener: (type: string, fn: () => void) => void;
+  click: () => void;
+  focus: () => void;
+  append: (child: FakeElement) => void;
+  contains: (node: FakeElement | null) => boolean;
+  readonly children: FakeElement[];
+};
+
+type FakeDocument = {
+  activeElement: FakeElement | null;
+  querySelector: (selector: string) => FakeElement | null;
+  querySelectorAll: (selector: string) => FakeElement[];
+};
+
+type ElementInit = {
+  readonly dataset?: Readonly<Record<string, string>>;
+  readonly value?: string;
+  readonly inert?: boolean;
+  readonly hidden?: boolean;
+  readonly open?: boolean;
+};
+
 // Minimal fake DOM element matching the API surface main.ts reads and writes.
-const createElement = (doc, { dataset = {}, value = "", inert = false, hidden = false, open = true } = {}) => {
-  const attrs = new Map();
-  const listeners = new Map();
-  const children = [];
-  const el = {
+const createElement = (
+  doc: FakeDocument,
+  { dataset = {}, value = "", inert = false, hidden = false, open = true }: ElementInit = {},
+): FakeElement => {
+  const attrs = new Map<string, string>();
+  const listeners = new Map<string, (() => void)[]>();
+  const children: FakeElement[] = [];
+  const el: FakeElement = {
     dataset: { ...dataset },
     value,
     inert,
@@ -26,8 +61,10 @@ const createElement = (doc, { dataset = {}, value = "", inert = false, hidden = 
     textContent: "",
     parentNode: null,
     focusCount: 0,
-    getAttribute: (name) => (attrs.has(name) ? attrs.get(name) : null),
-    setAttribute: (name, val) => attrs.set(name, String(val)),
+    getAttribute: (name) => attrs.get(name) ?? null,
+    setAttribute: (name, val) => {
+      attrs.set(name, val);
+    },
     addEventListener: (type, fn) => {
       const list = listeners.get(type) ?? [];
       list.push(fn);
@@ -41,7 +78,7 @@ const createElement = (doc, { dataset = {}, value = "", inert = false, hidden = 
       doc.activeElement = el;
     },
     append: (child) => {
-      if (child.parentNode && child.parentNode !== el) {
+      if (child.parentNode !== null && child.parentNode !== el) {
         const old = child.parentNode.children;
         const idx = old.indexOf(child);
         if (idx >= 0) old.splice(idx, 1);
@@ -61,36 +98,67 @@ const createElement = (doc, { dataset = {}, value = "", inert = false, hidden = 
   return el;
 };
 
-const createStorage = ({ initial = {}, throws = false } = {}) => {
-  const store = new Map(Object.entries(initial));
+type FakeStorage = {
+  readonly store: Map<string, string>;
+  readonly getItem: (key: string) => string | null;
+  readonly setItem: (key: string, value: string) => void;
+};
+
+const createStorage = ({
+  initial = {},
+  throws = false,
+}: {
+  readonly initial?: Readonly<Record<string, string>>;
+  readonly throws?: boolean;
+} = {}): FakeStorage => {
+  const store = new Map<string, string>(Object.entries(initial));
   return {
     store,
     getItem: (key) => {
       if (throws) throw new Error("storage blocked");
-      return store.has(key) ? store.get(key) : null;
+      return store.get(key) ?? null;
     },
     setItem: (key, value) => {
       if (throws) throw new Error("storage blocked");
-      store.set(key, String(value));
+      store.set(key, value);
     },
   };
 };
 
-const createHarness = ({ reducedMotion = false, initialStorage = {}, storageThrows = false, omitSelector = null, random = null } = {}) => {
-  const doc = { activeElement: null };
+type HarnessOptions = {
+  readonly reducedMotion?: boolean;
+  readonly initialStorage?: Readonly<Record<string, string>>;
+  readonly storageThrows?: boolean;
+  readonly omitSelector?: string | null;
+  readonly random?: number | null;
+  readonly spoil?: (harness: Harness) => void;
+};
+
+const createHarness = ({
+  reducedMotion = false,
+  initialStorage = {},
+  storageThrows = false,
+  omitSelector = null,
+  random = null,
+}: HarnessOptions = {}) => {
+  const doc: FakeDocument = {
+    activeElement: null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+  };
   const craft = createElement(doc);
   const far = createElement(doc);
   const near = createElement(doc);
   near.append(craft);
   const rings = [createElement(doc), createElement(doc)];
   const panel = createElement(doc);
-  const fields = TELEMETRY_FIELDS.map((field) => createElement(doc, { dataset: { field } }));
+  const fields = READOUT_FIELDS.map((field) => createElement(doc, { dataset: { field } }));
   const controls = createElement(doc, { hidden: true, open: true });
   const flightPanel = createElement(doc, { inert: false });
   const repairPanel = createElement(doc, { inert: true });
   const choices = [
     ...POINTINGS.map((value) => createElement(doc, { dataset: { command: "pointing" }, value })),
-    ...Object.keys(ORBITS).map((value) => createElement(doc, { dataset: { command: "orbit" }, value })),
+    ...ORBIT_NAMES.map((value) => createElement(doc, { dataset: { command: "orbit" }, value })),
   ];
   for (const button of choices) flightPanel.append(button);
   const unload = createElement(doc);
@@ -101,7 +169,7 @@ const createHarness = ({ reducedMotion = false, initialStorage = {}, storageThro
   for (const button of fixes) repairPanel.append(button);
   const message = createElement(doc);
 
-  const single = new Map([
+  const single = new Map<string, FakeElement>([
     [".spacecraft", craft],
     [".orbit__far", far],
     [".orbit__near", near],
@@ -113,9 +181,9 @@ const createHarness = ({ reducedMotion = false, initialStorage = {}, storageThro
     [".controls__panel--repair", repairPanel],
     [".controls__message", message],
   ]);
-  if (omitSelector) single.delete(omitSelector);
+  if (omitSelector !== null) single.delete(omitSelector);
 
-  const multi = new Map([
+  const multi = new Map<string, FakeElement[]>([
     [".orbit__ring", rings],
     [".telemetry [data-field]", fields],
     [".controls [data-command]", choices],
@@ -125,21 +193,21 @@ const createHarness = ({ reducedMotion = false, initialStorage = {}, storageThro
   doc.querySelector = (selector) => single.get(selector) ?? null;
   doc.querySelectorAll = (selector) => multi.get(selector) ?? [];
 
-  const mediaListeners = [];
+  const mediaListeners: (() => void)[] = [];
   const media = {
     matches: reducedMotion,
-    addEventListener: (type, fn) => {
+    addEventListener: (type: string, fn: () => void) => {
       if (type === "change") mediaListeners.push(fn);
     },
   };
 
-  const windowListeners = new Map();
-  let rafQueue = [];
+  const windowListeners = new Map<string, (() => void)[]>();
+  let rafQueue: ((now: number) => void)[] = [];
   let nowMs = 0;
 
   const storage = createStorage({ initial: initialStorage, throws: storageThrows });
 
-  const advanceFrames = (count, dtMs = 50) => {
+  const advanceFrames = (count: number, dtMs = 50): void => {
     for (let i = 0; i < count; i += 1) {
       const pending = rafQueue;
       rafQueue = [];
@@ -148,63 +216,105 @@ const createHarness = ({ reducedMotion = false, initialStorage = {}, storageThro
     }
   };
 
-  const triggerPagehide = () => {
+  const triggerPagehide = (): void => {
     for (const fn of windowListeners.get("pagehide") ?? []) fn();
   };
 
-  const setReducedMotion = (matches) => {
+  const setReducedMotion = (matches: boolean): void => {
     media.matches = matches;
     for (const fn of mediaListeners) fn();
   };
 
   // The simulation's state, read the way a reload would: through storage.
-  const savedState = () => {
+  const savedState = (): {
+    readonly angle: number;
+    readonly jets: -1 | 0 | 1;
+    readonly fault: Fault | null;
+  } => {
     triggerPagehide();
-    return JSON.parse(storage.store.get("satellite"));
+    const raw: unknown = JSON.parse(storage.store.get("satellite")!);
+    assert.ok(typeof raw === "object" && raw !== null);
+    const motion: unknown = Reflect.get(raw, "motion");
+    const flight: unknown = Reflect.get(raw, "flight");
+    const trouble: unknown = Reflect.get(raw, "trouble");
+    assert.ok(typeof motion === "object" && motion !== null);
+    assert.ok(typeof flight === "object" && flight !== null);
+    assert.ok(typeof trouble === "object" && trouble !== null);
+    const angle: unknown = Reflect.get(motion, "angle");
+    const jets: unknown = Reflect.get(flight, "jets");
+    const fault: unknown = Reflect.get(trouble, "fault");
+    assert.ok(typeof angle === "number");
+    assert.ok(jets === -1 || jets === 0 || jets === 1);
+    assert.ok(fault === null || FAULT_NAMES.some((name) => name === fault));
+    return {
+      angle,
+      jets,
+      fault: fault === null ? null : FAULT_NAMES.find((name) => name === fault)!,
+    };
   };
 
-  const readout = () => Object.fromEntries(fields.map((f) => [f.dataset.field, f.textContent]));
-  const choiceButton = (cmd, value) => choices.find((b) => b.dataset.command === cmd && b.value === value);
-  const fixButton = (fix) => fixes.find((b) => b.dataset.fix === fix);
+  const readout = (): Record<string, string> =>
+    Object.fromEntries(fields.map((f) => [f.dataset["field"]!, f.textContent]));
+  const choiceButton = (cmd: string, value: string): FakeElement =>
+    choices.find((b) => b.dataset["command"] === cmd && b.value === value)!;
+  const fixButton = (fix: Fix): FakeElement => fixes.find((b) => b.dataset["fix"] === fix)!;
 
   return {
-    doc, craft, far, near, rings, panel, fields, controls, flightPanel, repairPanel,
-    choices, unload, fault, fixes, message, storage, media,
-    advanceFrames, triggerPagehide, setReducedMotion, savedState, readout, choiceButton, fixButton,
+    doc,
+    craft,
+    far,
+    near,
+    rings,
+    panel,
+    fields,
+    controls,
+    flightPanel,
+    repairPanel,
+    choices,
+    unload,
+    fault,
+    fixes,
+    message,
+    storage,
+    media,
+    advanceFrames,
+    triggerPagehide,
+    setReducedMotion,
+    savedState,
+    readout,
+    choiceButton,
+    fixButton,
     install: () => {
-      const saved = {
-        document: globalThis.document,
-        localStorage: globalThis.localStorage,
-        matchMedia: globalThis.matchMedia,
-        requestAnimationFrame: globalThis.requestAnimationFrame,
-        addEventListener: globalThis.addEventListener,
-      };
+      const keys = ["document", "localStorage", "matchMedia", "requestAnimationFrame", "addEventListener"] as const;
+      const saved: Record<string, unknown> = Object.fromEntries(keys.map((key) => [key, Reflect.get(globalThis, key)]));
       const savedRandom = Math.random;
       if (random !== null) Math.random = () => random;
-      globalThis.document = doc;
-      globalThis.localStorage = storage;
-      globalThis.matchMedia = () => media;
-      globalThis.requestAnimationFrame = (cb) => {
+      Reflect.set(globalThis, "document", doc);
+      Reflect.set(globalThis, "localStorage", storage);
+      Reflect.set(globalThis, "matchMedia", () => media);
+      Reflect.set(globalThis, "requestAnimationFrame", (cb: (now: number) => void) => {
         rafQueue.push(cb);
         return rafQueue.length;
-      };
-      globalThis.addEventListener = (type, fn) => {
+      });
+      Reflect.set(globalThis, "addEventListener", (type: string, fn: () => void) => {
         const list = windowListeners.get(type) ?? [];
         list.push(fn);
         windowListeners.set(type, list);
-      };
+      });
       return () => {
         Math.random = savedRandom;
         for (const [key, val] of Object.entries(saved)) {
-          if (val === undefined) delete globalThis[key];
-          else globalThis[key] = val;
+          if (val === undefined) Reflect.deleteProperty(globalThis, key);
+          else Reflect.set(globalThis, key, val);
         }
       };
     },
   };
 };
 
-const boot = async (options) => {
+type Harness = ReturnType<typeof createHarness>;
+
+const boot = async (options?: HarnessOptions): Promise<Harness & { readonly cleanup: () => void }> => {
   const harness = createHarness(options);
   options?.spoil?.(harness);
   const restoreGlobals = harness.install();
@@ -222,18 +332,18 @@ describe("satellite page controller (main.ts)", () => {
   it("places the spacecraft, reveals controls, and renders initial readout", async () => {
     const h = await boot();
     try {
-      assert.equal(h.craft.dataset.placed, "");
+      assert.equal(h.craft.dataset["placed"], "");
       assert.equal(h.controls.hidden, false);
-      assert.match(h.craft.getAttribute("transform"), /^translate\([^)]+\) rotate\([^)]+\)$/);
-      assert.equal(h.craft.dataset.engine, "off");
-      assert.equal(h.craft.dataset.jets, "off");
-      for (const ring of h.rings) assert.match(ring.getAttribute("d"), /^M.+Z$/);
+      assert.match(h.craft.getAttribute("transform")!, /^translate\([^)]+\) rotate\([^)]+\)$/);
+      assert.equal(h.craft.dataset["engine"], "off");
+      assert.equal(h.craft.dataset["jets"], "off");
+      for (const ring of h.rings) assert.match(ring.getAttribute("d")!, /^M.+Z$/);
 
       const values = h.readout();
-      assert.equal(values.orbit, "1");
-      assert.equal(values.status, "Nominal");
-      assert.equal(values.signal, "Locked");
-      assert.equal(h.panel.dataset.signal, "Locked");
+      assert.equal(values["orbit"], "1");
+      assert.equal(values["status"], "Nominal");
+      assert.equal(values["signal"], "Locked");
+      assert.equal(h.panel.dataset["signal"], "Locked");
       assert.equal(h.choiceButton("pointing", "sun").getAttribute("aria-pressed"), "true");
       assert.equal(h.choiceButton("orbit", "middle").getAttribute("aria-pressed"), "true");
       assert.equal(h.choiceButton("orbit", "high").getAttribute("aria-pressed"), "false");
@@ -253,7 +363,7 @@ describe("satellite page controller (main.ts)", () => {
       let sawBurn = false;
       for (let i = 0; i < 200; i += 1) {
         h.advanceFrames(1, 50);
-        if (h.craft.dataset.engine === "on") {
+        if (h.craft.dataset["engine"] === "on") {
           sawBurn = true;
           break;
         }
@@ -278,17 +388,14 @@ describe("satellite page controller (main.ts)", () => {
     const h = await boot();
     try {
       // Advance frames until behind the planet (signal lost).
-      for (let i = 0; i < 400 && h.readout().signal !== "Lost"; i += 1) {
+      for (let i = 0; i < 400 && h.readout()["signal"] !== "Lost"; i += 1) {
         h.advanceFrames(1, 50);
       }
-      assert.equal(h.readout().signal, "Lost");
+      assert.equal(h.readout()["signal"], "Lost");
       assert.equal(h.craft.parentNode, h.far);
 
       h.choiceButton("pointing", "planet").click();
-      assert.equal(
-        h.message.textContent,
-        "No signal. The command will go out when the satellite is back in view.",
-      );
+      assert.equal(h.message.textContent, "No signal. The command will go out when the satellite is back in view.");
 
       // Advance until signal returns and the queued command is delivered.
       for (let i = 0; i < 400 && h.message.textContent !== "Signal is back. Command received."; i += 1) {
@@ -303,7 +410,7 @@ describe("satellite page controller (main.ts)", () => {
   it("manages faults, panel inert/focus swap, wrong/right fixes, and recovery copy", async () => {
     const h = await boot({ reducedMotion: true });
     try {
-      assert.equal(h.readout().next, "Paused");
+      assert.equal(h.readout()["next"], "Paused");
       h.doc.activeElement = h.fault;
       h.fault.click();
 
@@ -323,11 +430,10 @@ describe("satellite page controller (main.ts)", () => {
       assert.equal(h.message.textContent, "One fault at a time. Fix this one first.");
 
       // Read active fault through the pagehide save boundary (no Math.random patching).
-      h.triggerPagehide();
-      const activeFault = JSON.parse(h.storage.store.get("satellite")).trouble.fault;
-      assert.equal(h.readout().status, activeFault === "hungComputer" ? "Nominal" : "Safe mode");
+      const activeFault = h.savedState().fault!;
+      assert.equal(h.readout()["status"], activeFault === "hungComputer" ? "Nominal" : "Safe mode");
       const rightFix = FAULTS[activeFault].fix;
-      const wrongFix = FIX_NAMES.find((name) => name !== rightFix);
+      const wrongFix = FIX_NAMES.find((name) => name !== rightFix)!;
 
       h.fixButton(wrongFix).click();
       assert.equal(h.message.textContent, `That was not it. Hint: ${FAULTS[activeFault].hint}.`);
@@ -339,7 +445,7 @@ describe("satellite page controller (main.ts)", () => {
       );
       assert.equal(h.flightPanel.inert, false);
       assert.equal(h.repairPanel.inert, true);
-      assert.equal(h.readout().status, "Nominal");
+      assert.equal(h.readout()["status"], "Nominal");
     } finally {
       h.cleanup();
     }
@@ -363,7 +469,7 @@ describe("satellite page controller (main.ts)", () => {
 
   it("persists state on pagehide, restores on reload, and survives blocked storage", async () => {
     const first = await boot({ reducedMotion: true });
-    let savedText;
+    let savedText: string | undefined;
     try {
       first.choiceButton("orbit", "high").click();
       first.triggerPagehide();
@@ -373,7 +479,7 @@ describe("satellite page controller (main.ts)", () => {
       first.cleanup();
     }
 
-    const second = await boot({ reducedMotion: true, initialStorage: { satellite: savedText } });
+    const second = await boot({ reducedMotion: true, initialStorage: { satellite: savedText! } });
     try {
       assert.equal(second.choiceButton("orbit", "high").getAttribute("aria-pressed"), "true");
     } finally {
@@ -382,7 +488,7 @@ describe("satellite page controller (main.ts)", () => {
 
     const blocked = await boot({ storageThrows: true });
     try {
-      assert.equal(blocked.readout().status, "Nominal");
+      assert.equal(blocked.readout()["status"], "Nominal");
       assert.doesNotThrow(() => blocked.triggerPagehide());
     } finally {
       blocked.cleanup();
@@ -393,9 +499,9 @@ describe("satellite page controller (main.ts)", () => {
     const h = await boot();
     try {
       h.advanceFrames(1);
-      const before = h.savedState().motion.angle;
+      const before = h.savedState().angle;
       h.advanceFrames(1, 60_000);
-      const moved = h.savedState().motion.angle - before;
+      const moved = h.savedState().angle - before;
       assert.ok(moved > 0 && moved < 5, `moved ${moved} degrees in one frame`);
     } finally {
       h.cleanup();
@@ -407,7 +513,7 @@ describe("satellite page controller (main.ts)", () => {
     try {
       h.setReducedMotion(true);
       h.advanceFrames(2);
-      assert.equal(h.readout().next, "Paused");
+      assert.equal(h.readout()["next"], "Paused");
       const still = h.craft.getAttribute("transform");
       h.advanceFrames(20);
       assert.equal(h.craft.getAttribute("transform"), still);
@@ -415,7 +521,7 @@ describe("satellite page controller (main.ts)", () => {
       h.setReducedMotion(false);
       h.advanceFrames(20);
       assert.notEqual(h.craft.getAttribute("transform"), still);
-      assert.notEqual(h.readout().next, "Paused");
+      assert.notEqual(h.readout()["next"], "Paused");
     } finally {
       h.cleanup();
     }
@@ -424,15 +530,16 @@ describe("satellite page controller (main.ts)", () => {
   it("fires the jets on the side the simulation says", async () => {
     const h = await boot();
     try {
-      const seen = new Set();
+      const seen = new Set<string>();
       h.choiceButton("pointing", "planet").click();
+      const sideFor = { "-1": "left", 0: "off", 1: "right" } as const;
       for (let i = 0; i < 400; i += 1) {
         h.advanceFrames(1, 10);
-        const side = { "-1": "left", 0: "off", 1: "right" }[h.savedState().flight.jets];
-        assert.equal(h.craft.dataset.jets, side);
+        const side = sideFor[h.savedState().jets];
+        assert.equal(h.craft.dataset["jets"], side);
         seen.add(side);
       }
-      assert.deepEqual([...seen].sort(), ["left", "off", "right"]);
+      assert.deepEqual([...seen].toSorted(), ["left", "off", "right"]);
     } finally {
       h.cleanup();
     }
@@ -441,11 +548,11 @@ describe("satellite page controller (main.ts)", () => {
   it("redraws both rings when the orbit changes", async () => {
     const h = await boot({ reducedMotion: true });
     try {
-      const before = h.rings[0].getAttribute("d");
+      const before = h.rings[0]!.getAttribute("d");
       h.choiceButton("orbit", "low").click();
-      const after = h.rings[0].getAttribute("d");
+      const after = h.rings[0]!.getAttribute("d");
       assert.notEqual(after, before);
-      assert.equal(h.rings[1].getAttribute("d"), after);
+      assert.equal(h.rings[1]!.getAttribute("d"), after);
     } finally {
       h.cleanup();
     }
@@ -471,29 +578,39 @@ describe("satellite page controller (main.ts)", () => {
 });
 
 describe("a page that does not match the script", () => {
-  for (const [name, spoil] of Object.entries({
-    "a telemetry field": (h) => { h.fields[0].dataset.field = "speed"; },
-    "a command": (h) => { h.choices[0].dataset.command = "launch"; },
-    "a command's value": (h) => { h.choices[0].value = "moon"; },
-    "a fix": (h) => { h.fixes[0].dataset.fix = "kick"; },
-  })) {
+  const cases: Readonly<Record<string, (h: Harness) => void>> = {
+    "a telemetry field": (h) => {
+      h.fields[0]!.dataset["field"] = "speed";
+    },
+    "a command": (h) => {
+      h.choices[0]!.dataset["command"] = "launch";
+    },
+    "a command's value": (h) => {
+      h.choices[0]!.value = "moon";
+    },
+    "a fix": (h) => {
+      h.fixes[0]!.dataset["fix"] = "kick";
+    },
+  };
+  for (const [name, spoil] of Object.entries(cases)) {
     it(`fails loudly for ${name} it does not know`, async () => {
       await assert.rejects(() => boot({ spoil }), /satellite: the page has an unknown value/);
     });
   }
 });
 
+const isBroken = (h: Harness): boolean => !h.repairPanel.inert;
+
 describe("when faults start by themselves", () => {
   const FRAME_MS = 50;
   // A fault that is due still waits for quiet flight with a signal.
   const MAX_WAIT_SECONDS = 60;
 
-  const fly = (h, seconds) => h.advanceFrames(Math.round((seconds * 1000) / FRAME_MS), FRAME_MS);
-  const isBroken = (h) => !h.repairPanel.inert;
-  const waitForFault = (h) => {
+  const fly = (h: Harness, seconds: number): void => h.advanceFrames(Math.round((seconds * 1000) / FRAME_MS), FRAME_MS);
+  const waitForFault = (h: Harness): Fault => {
     for (let i = 0; i < MAX_WAIT_SECONDS && !isBroken(h); i += 1) fly(h, 1);
     assert.ok(isBroken(h), `no fault within ${MAX_WAIT_SECONDS} s of when it was due`);
-    return h.savedState().trouble.fault;
+    return h.savedState().fault!;
   };
 
   it("never do before the visitor sends a command", async () => {
@@ -506,7 +623,10 @@ describe("when faults start by themselves", () => {
     }
   });
 
-  for (const { random, least } of [{ random: 0, least: 50 }, { random: 0.99, least: 99 }]) {
+  for (const { random, least } of [
+    { random: 0, least: 50 },
+    { random: 0.99, least: 99 },
+  ]) {
     it(`leave at least ${least} s of calm after a command when the draw is ${random}`, async () => {
       const h = await boot({ random });
       try {
@@ -543,7 +663,7 @@ describe("when faults start by themselves", () => {
       h.choiceButton("pointing", "planet").click();
       const first = waitForFault(h);
       assert.equal(first, "stuckJet");
-      assert.equal(h.craft.dataset.jets, "stuck");
+      assert.equal(h.craft.dataset["jets"], "stuck");
 
       h.fixButton(FAULTS[first].fix).click();
       for (let i = 0; i < MAX_WAIT_SECONDS && isBroken(h); i += 1) fly(h, 1);

@@ -1,9 +1,7 @@
 import { initialGround, isWaiting as isGroundWaiting, queue } from "../ground/index.ts";
 import { STEP, isHidden } from "../physics/index.ts";
 import type { Command, Fix } from "../protocol/index.ts";
-import {
-  type Fault, canUnload as canUnloadWheels, isIdle, sense, step as stepSatellite,
-} from "../satellite/index.ts";
+import { type Fault, canUnload as canUnloadWheels, isIdle, sense, step as stepSatellite } from "../satellite/index.ts";
 import { type Mission, type Trouble, WORLD } from "./state.ts";
 
 // What can break. Each fault has one fix, and leaves its own trace in the
@@ -11,10 +9,18 @@ import { type Mission, type Trouble, WORLD } from "./state.ts";
 export const FAULTS: Readonly<Record<Fault, { readonly fix: Fix; readonly cause: string; readonly hint: string }>> = {
   stuckJet: { fix: "closeValves", cause: "a jet valve was stuck open", hint: "compare the jets with the wheel load" },
   stoppedWheel: { fix: "restartWheels", cause: "a reaction wheel had stopped", hint: "watch the pointing error" },
-  hungComputer: { fix: "reboot", cause: "the flight computer had hung", hint: "check that every reading still changes" },
+  hungComputer: {
+    fix: "reboot",
+    cause: "the flight computer had hung",
+    hint: "check that every reading still changes",
+  },
   // No signal, even in plain view. Only the transmitter is dead: commands still
   // get through.
-  deadRadio: { fix: "switchRadio", cause: "the main radio had died", hint: "compare the signal with where the satellite is" },
+  deadRadio: {
+    fix: "switchRadio",
+    cause: "the main radio had died",
+    hint: "compare the signal with where the satellite is",
+  },
 };
 const FIX_SECONDS = 2;
 
@@ -40,9 +46,7 @@ export const command = (state: Mission, order: Command): Mission =>
   hasSignal(state) ? receive(state, order) : { ...state, ground: queue(state.ground, order) };
 
 const deliver = (state: Mission): Mission =>
-  isWaiting(state) && hasSignal(state)
-    ? { ...receive(state, state.ground.pending), ground: initialGround() }
-    : state;
+  isWaiting(state) && hasSignal(state) ? { ...receive(state, state.ground.pending), ground: initialGround() } : state;
 
 // Starts only from quiet flight in view, so that every symptom comes from the
 // fault itself. Returns the state unchanged when it cannot start yet.
