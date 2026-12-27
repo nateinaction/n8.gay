@@ -6,8 +6,8 @@ Nate is a Software Engineer for the [Open Source Space
 Foundation](https://github.com/Open-Source-Space-Foundation), where he works on
 [F´ (F Prime)](https://github.com/nasa/fprime)-based flight software for
 [PROVES](https://proveskit.com), its five-satellite open-source CubeSat program. The two
-newest satellites launched in October 2026 and were deployed from the International Space
-Station that December.
+newest, PROVES-Maia and PROVES-Taygeta, launched in October 2026 and were deployed from
+the International Space Station that December.
 
 Before joining the foundation, he led the flight software team at [Texas State
 University's Space Lab](https://txstspacelab.org), where he defined the software

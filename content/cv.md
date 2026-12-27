@@ -16,8 +16,9 @@ leading technical projects. Based in San Marcos, Texas.
 Contribute to the F´ (F Prime) flight software for PROVES, a five-satellite open-source
 CubeSat program, including hardware-in-the-loop continuous integration, command
 authentication, and framework upgrades. Develop Rust firmware for the USB LoRa radio that
-links a ground station to a PROVES satellite. The two newest PROVES satellites launched in
-October 2026 and were deployed from the International Space Station that December.
+links a ground station to a PROVES satellite. The two newest satellites,
+PROVES-Maia and PROVES-Taygeta, launched in October 2026 and were deployed from the
+International Space Station that December.
 
 #### 2024-Present - Sr. Staff Software Engineer, WP Engine
 Lead design and delivery of distributed platforms using Kubernetes and Crossplane,

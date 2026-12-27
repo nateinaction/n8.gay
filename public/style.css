@@ -678,6 +678,22 @@ html::before {
     line-height: 1.7;
 }
 
+.photo {
+    margin: 1.5rem 0 2rem;
+}
+
+.photo img {
+    width: 100%;
+    height: auto;
+    border-radius: 12px;
+}
+
+.photo figcaption {
+    margin-top: 0.6rem;
+    color: var(--color-secondary);
+    font-size: 0.9rem;
+}
+
 @media (min-width: 684px) {
     .work__grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));

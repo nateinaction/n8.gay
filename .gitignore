@@ -5,3 +5,6 @@
 
 # Editor helper that Hugo writes when it bundles assets/.
 assets/jsconfig.json
+
+# Cache of resized images.
+resources/
