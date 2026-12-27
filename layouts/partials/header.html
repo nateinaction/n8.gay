@@ -1,0 +1,13 @@
+<header class="header">
+  <a class="logo" href="/">
+    <img src="{{ "img/favicon.svg" | absURL }}" alt="" width="40" height="44">
+    {{ site.Title }}
+  </a>
+  <nav aria-label="Main">
+    <ul class="menu">
+      {{ range site.Menus.main }}
+        <li><a href="{{ .URL }}">{{ .Name }}</a></li>
+      {{ end }}
+    </ul>
+  </nav>
+</header>
