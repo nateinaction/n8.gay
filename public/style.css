@@ -624,8 +624,10 @@ html::before {
 
 .qr-page__code {
     display: block;
-    width: 100%;
-    max-width: 370px;
+    /* Sized from the viewport: a percentage would resolve against the plate, which
+       shrinks to the SVG's small natural size. 72px is the page gutters plus the
+       plate's padding. */
+    width: min(370px, 100vw - 72px);
     height: auto;
 }
 
