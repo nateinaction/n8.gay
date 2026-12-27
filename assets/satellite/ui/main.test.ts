@@ -328,6 +328,9 @@ const boot = async (options?: HarnessOptions): Promise<Harness & { readonly clea
   return { ...harness, cleanup: restoreGlobals };
 };
 
+// What Math.random() gives for the page to start with each of these faults.
+const SEEDS = { stoppedWheel: 0, deadRadio: 0.1, stuckJet: 0.3, hungComputer: 0.8 };
+
 describe("satellite page controller (main.ts)", () => {
   it("places the spacecraft, reveals controls, and renders initial readout", async () => {
     const h = await boot();
@@ -407,49 +410,53 @@ describe("satellite page controller (main.ts)", () => {
     }
   });
 
-  it("manages faults, panel inert/focus swap, wrong/right fixes, and recovery copy", async () => {
-    const h = await boot({ reducedMotion: true });
-    try {
-      assert.equal(h.readout()["next"], "Paused");
-      h.doc.activeElement = h.fault;
-      h.fault.click();
+  for (const [name, random] of Object.entries(SEEDS)) {
+    it(`swaps panels and focus for ${name}, and answers wrong and right fixes`, async () => {
+      const h = await boot({ random, reducedMotion: true });
+      try {
+        assert.equal(h.readout()["next"], "Paused");
+        h.doc.activeElement = h.fault;
+        h.fault.click();
 
-      assert.equal(h.flightPanel.inert, true);
-      assert.equal(h.repairPanel.inert, false);
-      assert.equal(h.repairPanel.focusCount, 1);
-      assert.equal(h.doc.activeElement, h.repairPanel);
-      assert.equal(
-        h.message.textContent,
-        "Something is wrong. Read the telemetry, watch the satellite, then pick a fix.",
-      );
+        assert.equal(h.flightPanel.inert, true);
+        assert.equal(h.repairPanel.inert, false);
+        assert.equal(h.repairPanel.focusCount, 1);
+        assert.equal(h.doc.activeElement, h.repairPanel);
+        assert.equal(
+          h.message.textContent,
+          "Something is wrong. Read the telemetry, watch the satellite, then pick a fix.",
+        );
 
-      // Flight orders and duplicate fault requests are rejected during a fault.
-      h.choiceButton("orbit", "high").click();
-      assert.equal(h.message.textContent, "The satellite is not taking orders. Fix the fault first.");
-      h.fault.click();
-      assert.equal(h.message.textContent, "One fault at a time. Fix this one first.");
+        // Flight orders and duplicate fault requests are rejected during a fault.
+        h.choiceButton("orbit", "high").click();
+        assert.equal(h.message.textContent, "The satellite is not taking orders. Fix the fault first.");
+        h.fault.click();
+        assert.equal(h.message.textContent, "One fault at a time. Fix this one first.");
 
-      // Read active fault through the pagehide save boundary (no Math.random patching).
-      const activeFault = h.savedState().fault!;
-      assert.equal(h.readout()["status"], activeFault === "hungComputer" ? "Nominal" : "Safe mode");
-      const rightFix = FAULTS[activeFault].fix;
-      const wrongFix = FIX_NAMES.find((name) => name !== rightFix)!;
+        const activeFault = h.savedState().fault!;
+        assert.equal(activeFault, name);
+        // Neither of these two can report that anything is wrong.
+        const isUnreported = activeFault === "hungComputer" || activeFault === "deadRadio";
+        assert.equal(h.readout()["status"], isUnreported ? "Nominal" : "Safe mode");
+        const rightFix = FAULTS[activeFault].fix;
+        const wrongFix = FIX_NAMES.find((name) => name !== rightFix)!;
 
-      h.fixButton(wrongFix).click();
-      assert.equal(h.message.textContent, `That was not it. Hint: ${FAULTS[activeFault].hint}.`);
+        h.fixButton(wrongFix).click();
+        assert.equal(h.message.textContent, `That was not it. Hint: ${FAULTS[activeFault].hint}.`);
 
-      h.fixButton(rightFix).click();
-      assert.match(
-        h.message.textContent,
-        new RegExp(`^Fixed: ${FAULTS[activeFault].cause}\\. It took \\d+ s\\. Faults fixed so far: 1\\.$`),
-      );
-      assert.equal(h.flightPanel.inert, false);
-      assert.equal(h.repairPanel.inert, true);
-      assert.equal(h.readout()["status"], "Nominal");
-    } finally {
-      h.cleanup();
-    }
-  });
+        h.fixButton(rightFix).click();
+        assert.match(
+          h.message.textContent,
+          new RegExp(`^Fixed: ${FAULTS[activeFault].cause}\\. It took \\d+ s\\. Faults fixed so far: 1\\.$`),
+        );
+        assert.equal(h.flightPanel.inert, false);
+        assert.equal(h.repairPanel.inert, true);
+        assert.equal(h.readout()["status"], "Nominal");
+      } finally {
+        h.cleanup();
+      }
+    });
+  }
 
   it("rejects overlapping fix attempts while a fix is still running", async () => {
     const h = await boot();
@@ -657,6 +664,96 @@ describe("when faults start by themselves", () => {
       h.fault.click();
       assert.equal(h.savedState().fault, "stuckJet");
       assert.equal(h.craft.dataset["jets"], "stuck");
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it("says something is wrong only once the ground station can tell", async () => {
+    const h = await boot({ random: SEEDS.hungComputer });
+    try {
+      h.advanceFrames(2);
+      h.fault.click();
+      fly(h, 1);
+      assert.equal(h.savedState().fault, "hungComputer");
+      assert.ok(!isBroken(h));
+      assert.equal(h.message.textContent, "A fault is on its way.");
+      h.fixButton("reboot").click();
+      assert.equal(h.message.textContent, "Nothing is broken right now.");
+      fly(h, 1);
+      assert.ok(isBroken(h));
+      assert.match(h.message.textContent, /^Something is wrong\./);
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it("gets no answer from a dead radio, though the fix gets through", async () => {
+    const h = await boot({ random: SEEDS.deadRadio });
+    try {
+      h.advanceFrames(2);
+      h.fault.click();
+      fly(h, 3);
+      assert.equal(h.readout()["signal"], "Lost");
+      h.fixButton("switchRadio").click();
+      assert.equal(h.message.textContent, "Command sent, but the satellite did not answer.");
+      fly(h, 3);
+      assert.match(h.message.textContent, /^Fixed: the main radio had died\./);
+      assert.equal(h.readout()["signal"], "Locked");
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it("keeps the fixes up while the satellite recovers, and says why", async () => {
+    const h = await boot({ random: SEEDS.stuckJet });
+    try {
+      h.advanceFrames(2);
+      h.fault.click();
+      fly(h, 3);
+      h.fixButton("closeValves").click();
+      for (let i = 0; i < 100 && !h.message.textContent.startsWith("Fixed"); i += 1) h.advanceFrames(1);
+      assert.ok(isBroken(h));
+      h.fixButton("reboot").click();
+      assert.equal(h.message.textContent, "That is fixed. The satellite is still recovering.");
+      fly(h, 10);
+      assert.ok(!isBroken(h));
+      assert.equal(h.readout()["status"], "Nominal");
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  for (const [fault, random] of Object.entries(SEEDS)) {
+    it(`shows ${fault} and its repair with reduced motion, where nothing moves by itself`, async () => {
+      const h = await boot({ random, reducedMotion: true });
+      try {
+        h.fault.click();
+        assert.equal(h.savedState().fault, fault);
+        assert.ok(isBroken(h));
+        assert.match(h.message.textContent, /^Something is wrong\./);
+        h.fixButton(FAULTS[h.savedState().fault!].fix).click();
+        assert.match(h.message.textContent, /^Fixed: /);
+        assert.ok(!isBroken(h));
+        assert.equal(h.readout()["signal"], "Locked");
+        assert.equal(h.readout()["status"], "Nominal");
+      } finally {
+        h.cleanup();
+      }
+    });
+  }
+
+  it("still shows a fault if reduced motion turns on before the ground notices it", async () => {
+    const h = await boot({ random: SEEDS.hungComputer });
+    try {
+      h.advanceFrames(2);
+      h.fault.click();
+      fly(h, 0.5);
+      assert.ok(!isBroken(h));
+      h.setReducedMotion(true);
+      h.advanceFrames(2);
+      assert.ok(isBroken(h));
+      assert.match(h.message.textContent, /^Something is wrong\./);
     } finally {
       h.cleanup();
     }

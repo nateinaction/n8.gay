@@ -77,7 +77,9 @@ describe("the flight computer", () => {
 
   it("reports what the sensors read, right or wrong", () => {
     const sensors: Sensors = { ...QUIET, wheelLoad: 0.77, attitude: 30, jetsFiring: true, transmitterFailed: false };
-    const frame = report(WORLD, quiet(), sensors);
+    const frame = report(WORLD, quiet(), sensors, 7);
+    assert.equal(frame.frameNumber, 7);
+    assert.equal(report(WORLD, { ...quiet(), targetRadius: 160 }, sensors, 7).targetRadius, 160);
     assert.equal(frame.wheelLoad, 0.77);
     assert.equal(frame.pointingError, 30);
     assert.equal(frame.jetsFiring, true);

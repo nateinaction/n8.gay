@@ -38,7 +38,7 @@ export const initialTrouble = (): Trouble => ({
 // Adds the first frame, for before the computer has written one.
 export const switchOn = (craft: Pick<Craft, "motion" | "flight">): Craft => ({
   ...craft,
-  frame: sense(WORLD, craft, null),
+  frame: sense(WORLD, craft, null, 0),
 });
 
 const START_MOTION: Motion = {
@@ -52,9 +52,12 @@ const START_MOTION: Motion = {
 };
 
 // The seed decides when faults come and which, for the whole mission.
-export const initialState = (seed: number): Mission => ({
-  ...switchOn({ motion: START_MOTION, flight: initialFlight(START_MOTION) }),
-  ground: initialGround(),
-  trouble: initialTrouble(),
-  schedule: initialSchedule(seed),
-});
+export const initialState = (seed: number): Mission => {
+  const craft = switchOn({ motion: START_MOTION, flight: initialFlight(START_MOTION) });
+  return {
+    ...craft,
+    ground: initialGround(WORLD, craft.frame, craft.flight),
+    trouble: initialTrouble(),
+    schedule: initialSchedule(seed),
+  };
+};

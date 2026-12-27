@@ -33,8 +33,8 @@ rumdl check --no-cache .
 node --test "assets/satellite/**/*.test.ts" "tests/*.test.ts"
 ```
 
-- `assets/satellite/mission/mission.test.ts` covers whole flights using shared JSON fixtures (`mission.fixtures.json`), including a two-minute recorded flight that fails on any change to how the satellite flies. Recorded faults do the same for each way it can break. It also replays missions: the same seed and inputs, by step number, must end in exactly the same state.
-- `assets/satellite/satellite/flightSoftware.test.ts` feeds the flight computer made-up sensor readings.
+- `assets/satellite/mission/mission.test.ts` covers whole flights using shared JSON fixtures (`mission.fixtures.json`), including a two-minute recorded flight that fails on any change to how the satellite flies. Recorded faults do the same for each way it can break, and for what the ground shows. It also replays missions: the same seed and inputs, by step number, must end in exactly the same state.
+- `assets/satellite/satellite/flightSoftware.test.ts` feeds the flight computer made-up sensor readings, and `assets/satellite/ground/ground.test.ts` feeds the ground station made-up frames and silence.
 - `assets/satellite/ui/main.test.ts` and `tests/sky.test.ts` cover DOM/control/storage behavior in `ui/main.ts` and `static/sky.js`.
 - `tests/imports.test.ts` checks that the satellite's modules import only what they may.
 - `tests/site.test.ts` verifies routes, blog posts, `data/work.toml`, satellite DOM hooks, and local assets against `public/` (or `SITE_DIR` in `nix flake check`).
@@ -49,13 +49,15 @@ node --test "assets/satellite/**/*.test.ts" "tests/*.test.ts"
 | `protocol/`  | Commands and telemetry, as plain JSON data                                          | nothing               |
 | `physics/`   | Bodies, orbits and lines of sight                                                   | nothing               |
 | `satellite/` | `flightSoftware.ts` reads sensors and gives orders, `hardware.ts` carries them out and breaks                | `physics`, `protocol` |
-| `ground/`    | Waiting commands and signal prediction                                              | `physics`, `protocol` |
+| `ground/`    | Received telemetry, waiting commands, signal prediction and the alarm               | `physics`, `protocol` |
 | `mission/`   | The whole flight: step order, seeded faults, saves, and the scene and console views | all of the above      |
 | `ui/`        | The page, the clock and storage                                                     | `mission`, `protocol` |
 
 `mission/schedule.ts` draws every fault, and how long until it comes, from a seed. `ui/` picks the seed with the page's only `Math.random()`, so keep new randomness and timers in `mission/`.
 
 `flightSoftware.ts` must not import `hardware.ts`: the flight computer sees only `Sensors`, never a fault. It enters safe mode when the wheel load or turn rate stays different from what it predicted. If you add a push on the satellite in `hardware.ts`, add it to that prediction too, or normal flight trips safe mode.
+
+`ground/` knows only the frames it receives and the commands it sends. The readout and the repair panel come from there, so they lag behind the truth on purpose: read `consoleView` or `hasAlarm` in `ui/`, and keep `isFaulted` for the puzzle's own messages. The alarm goes on for a frame that reports safe mode, a frame that repeats, or silence while the satellite should be in view.
 
 ### The built site
 

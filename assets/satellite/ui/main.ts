@@ -9,10 +9,11 @@ import {
   canUnload,
   command,
   consoleView,
+  hasAlarm,
   hasSignal,
   initialState,
   isFaulted,
-  isSettled,
+  isSettledOnConsole,
   isWaiting,
   requestFault,
   requested,
@@ -60,7 +61,7 @@ const skipUntil = (state: Mission, reached: (current: Mission) => boolean): Miss
   for (let i = 0; i < MAX_SKIP_SECONDS / STEP && !reached(current); i += 1) current = step(current);
   return current;
 };
-const skipToSettled = (state: Mission): Mission => skipUntil(state, isSettled);
+const skipToSettled = (state: Mission): Mission => skipUntil(state, isSettledOnConsole);
 
 const skip = (state: Mission, seconds: number): Mission => {
   let current = state;
@@ -72,7 +73,7 @@ const skip = (state: Mission, seconds: number): Mission => {
 // anything.
 const describeChange = (before: Mission, after: Mission): string | null => {
   const [was, now] = [before.trouble, after.trouble];
-  if (was.fault === null && now.fault !== null) {
+  if (!hasAlarm(before) && hasAlarm(after)) {
     return "Something is wrong. Read the telemetry, watch the satellite, then pick a fix.";
   }
   if (was.fault !== null && now.fixResult !== was.fixResult && now.fixResult === "worked") {
@@ -107,10 +108,10 @@ const drawSpacecraft = (view: View, state: Mission): void => {
   }
 };
 
-// The fixes take the place of the flight commands during a fault. Keyboard focus
+// The fixes take the place of the flight commands during an alarm. Keyboard focus
 // follows, or it would be lost with the button that had it.
-const showPanel = (view: View, faulted: boolean): void => {
-  const [shown, hidden] = faulted ? [view.repairPanel, view.flightPanel] : [view.flightPanel, view.repairPanel];
+const showPanel = (view: View, alarm: boolean): void => {
+  const [shown, hidden] = alarm ? [view.repairPanel, view.flightPanel] : [view.flightPanel, view.repairPanel];
   if (!shown.inert) return;
   const hadFocus = hidden.contains(document.activeElement);
   shown.inert = false;
@@ -120,10 +121,11 @@ const showPanel = (view: View, faulted: boolean): void => {
 
 const drawReadout = (view: View, state: Mission, paused: boolean): void => {
   const readout = formatReadout(consoleView(state));
-  const values = paused && !isFaulted(state) ? { ...readout, next: "Paused" } : readout;
+  const alarm = hasAlarm(state);
+  const values = paused && !alarm ? { ...readout, next: "Paused" } : readout;
   for (const { element, name } of view.fields) element.textContent = values[name];
   view.panel.dataset["signal"] = values.signal;
-  showPanel(view, isFaulted(state));
+  showPanel(view, alarm);
   const wanted = requested(state);
   for (const { button, order } of view.choices) {
     const chosen = order.orbit === undefined ? order.pointing === wanted.pointing : order.orbit === wanted.orbit;
@@ -157,13 +159,20 @@ const bindControls = (view: View, reducedMotion: MediaQueryList, controls: Contr
   addEventListener("pagehide", controls.onPagehide);
 };
 
+const describeSending = (state: Mission, isSkipping: boolean): string => {
+  if (!hasSignal(state) && !isSkipping) {
+    return "No signal. The command will go out when the satellite is back in view.";
+  }
+  // Only a dead radio is silent in plain view.
+  return hasSignal(state) && !consoleView(state).locked
+    ? "Command sent, but the satellite did not answer."
+    : "Command received.";
+};
+
 const createActions = (view: View, reducedMotion: MediaQueryList, session: Session) => {
   const send = (order: Command): void => {
     const state = session.read();
-    view.message.textContent =
-      hasSignal(state) || reducedMotion.matches
-        ? "Command received."
-        : "No signal. The command will go out when the satellite is back in view.";
+    view.message.textContent = describeSending(state, reducedMotion.matches);
     const next = command(state, order);
     session.write(next);
     if (reducedMotion.matches) session.advance(skipToSettled(watch(next, false)));
@@ -171,7 +180,7 @@ const createActions = (view: View, reducedMotion: MediaQueryList, session: Sessi
   };
 
   const fly = (order: Command): void => {
-    if (isFaulted(session.read())) {
+    if (hasAlarm(session.read())) {
       view.message.textContent = "The satellite is not taking orders. Fix the fault first.";
       return;
     }
@@ -180,28 +189,30 @@ const createActions = (view: View, reducedMotion: MediaQueryList, session: Sessi
 
   const repair = (fix: NonNullable<Command["fix"]>): void => {
     const state = session.read();
-    if (!isFaulted(state)) view.message.textContent = "Nothing is broken right now.";
+    if (!hasAlarm(state)) view.message.textContent = "Nothing is broken right now.";
     else if (requested(state).fix !== null) view.message.textContent = "Still trying the last fix.";
+    // The visitor has already been told. The alarm goes off when telemetry agrees.
+    else if (!isFaulted(state)) view.message.textContent = "That is fixed. The satellite is still recovering.";
     else send({ fix });
   };
 
   const causeFault = (): void => {
-    if (isFaulted(session.read())) {
+    if (hasAlarm(session.read())) {
       view.message.textContent = "One fault at a time. Fix this one first.";
       return;
     }
     view.message.textContent = "A fault is on its way.";
     session.write(requestFault(session.read()));
     if (!reducedMotion.matches) return;
-    // Nothing moves by itself here, so fly on to where the fault can start.
-    session.advance(watch(skipUntil(watch(session.read(), true), isFaulted), false));
+    // Nothing moves by itself here, so fly on until the ground notices the fault.
+    session.advance(watch(skipUntil(watch(session.read(), true), hasAlarm), false));
     session.write(skip(session.read(), SYMPTOM_SECONDS));
     session.draw();
   };
 
   const unload = (): void => {
     const state = session.read();
-    if (isFaulted(state) || canUnload(state)) fly({ unload: true });
+    if (hasAlarm(state) || canUnload(state)) fly({ unload: true });
     else view.message.textContent = "The wheels are already unloaded.";
   };
 
@@ -230,7 +241,7 @@ const createSession = (view: View, reducedMotion: MediaQueryList): Session => {
     if (reducedMotion.matches) {
       last = null;
       // No fault starts by itself without motion to show it.
-      state = skipToSettled(watch(state, false));
+      advance(skipToSettled(watch(state, false)));
       draw();
       return;
     }

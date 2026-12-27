@@ -1,9 +1,10 @@
+import { initialGround } from "../ground/index.ts";
 import type { Motion } from "../physics/index.ts";
 import type { Command, OrbitName, Pointing } from "../protocol/index.ts";
 import { POINTINGS } from "../protocol/index.ts";
 import { type Flight, type Maneuver, ORBITS, initialHealth } from "../satellite/index.ts";
 import { initialSchedule } from "./schedule.ts";
-import { type Mission, initialState, initialTrouble, switchOn } from "./state.ts";
+import { type Mission, WORLD, initialState, initialTrouble, switchOn } from "./state.ts";
 
 // Raise this when a change to the state makes older saves mean something else.
 const VERSION = 1;
@@ -98,17 +99,19 @@ const parseMission = (saved: unknown, seed: number): Mission | null => {
   const recoveries = trouble["recoveries"];
   if (flight === null || pending === null) return null;
   if (!isNumber(recoveries) || recoveries < 0) return null;
+  const craft = switchOn({ motion, flight });
   return {
-    ...switchOn({ motion, flight }),
-    ground: { pending },
+    ...craft,
+    ground: initialGround(WORLD, craft.frame, flight, pending),
     trouble: { ...initialTrouble(), recoveries },
     schedule: initialSchedule(seed),
   };
 };
 
-// Leaves out the schedule: a new visit starts calm, from a seed of its own.
+// Leaves out the schedule: a new visit starts calm, from a seed of its own. The
+// ground station keeps only its waiting commands, and starts from a new frame.
 export const save = ({ motion, flight, ground, trouble }: Mission): string =>
-  JSON.stringify({ version: VERSION, motion, flight, ground, trouble });
+  JSON.stringify({ version: VERSION, motion, flight, ground: { pending: ground.pending }, trouble });
 
 // Reads a saved state. Anything malformed gives the initial state instead, so a
 // bad value in storage cannot strand the satellite. An unfinished orbit change is

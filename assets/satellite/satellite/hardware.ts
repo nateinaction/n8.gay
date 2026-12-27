@@ -38,8 +38,13 @@ const readSensors = ({ motion, flight }: Parts, fault: Fault | null): Sensors =>
 });
 
 // What the computer would report now, if it is running.
-export const sense = (world: World, craft: Parts, fault: Fault | null): Telemetry =>
-  report(world, craft.flight, readSensors(craft, fault));
+export const sense = (world: World, craft: Parts, fault: Fault | null, frameNumber: number): Telemetry =>
+  report(world, craft.flight, readSensors(craft, fault), frameNumber);
+
+// What the radio sends, or null if it is dead. Its receiver is a separate part, so
+// commands still get through.
+export const transmit = ({ frame }: Craft, fault: Fault | null): Telemetry | null =>
+  fault === "deadRadio" ? null : frame;
 
 export const isIdle = (world: World, craft: Parts): boolean =>
   isFlightIdle(world, craft.flight, readSensors(craft, null));
@@ -101,5 +106,5 @@ export const step = (world: World, craft: Craft, fault: Fault | null): Craft => 
     ? { flight: before, actuators: holdStill(disturbed) }
     : fly(world, before, readSensors({ motion: disturbed, flight: before }, fault));
   const motion = propel(world, turn(strain(disturbed, actuators, fault), actuators, fault), actuators);
-  return { motion, flight, frame: isHung ? frame : sense(world, { motion, flight }, fault) };
+  return { motion, flight, frame: isHung ? frame : sense(world, { motion, flight }, fault, frame.frameNumber + 1) };
 };

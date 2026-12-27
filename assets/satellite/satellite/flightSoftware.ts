@@ -331,7 +331,9 @@ const describe = (flight: Flight): Status => {
   return flight.maneuver.phase === "circular" ? "nominal" : "coasting";
 };
 
-export const report = (world: World, flight: Flight, sensors: Sensors): Telemetry => ({
+export const report = (world: World, flight: Flight, sensors: Sensors, frameNumber: number): Telemetry => ({
+  frameNumber,
+  targetRadius: flight.targetRadius,
   radius: sensors.radius,
   radialSpeed: sensors.radialSpeed,
   momentum: sensors.momentum,
