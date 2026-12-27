@@ -1,7 +1,13 @@
-import { initialGround, isWaiting as isGroundWaiting, queue } from "../ground/index.ts";
+import { isWaiting as isGroundWaiting, listen, markSent, queue } from "../ground/index.ts";
 import { STEP, isHidden } from "../physics/index.ts";
 import type { Command, Fix } from "../protocol/index.ts";
-import { type Fault, canUnload as canUnloadWheels, isIdle, step as stepSatellite } from "../satellite/index.ts";
+import {
+  type Fault,
+  canUnload as canUnloadWheels,
+  isIdle,
+  step as stepSatellite,
+  transmit,
+} from "../satellite/index.ts";
 import { countDown, isDue, pickFault, startCalm } from "./schedule.ts";
 import { type Mission, type Trouble, WORLD } from "./state.ts";
 
@@ -25,10 +31,14 @@ export const FAULTS: Readonly<Record<Fault, { readonly fix: Fix; readonly cause:
 };
 const FIX_SECONDS = 2;
 
+// What is really broken, which only the puzzle knows. The ground station has
+// hasAlarm() to go by.
 export const isFaulted = ({ trouble }: Mission): boolean => trouble.fault !== null;
 export const hasSignal = ({ motion }: Mission): boolean => !isHidden(WORLD, motion.radius, motion.angle);
 export const isWaiting = ({ ground }: Mission): boolean => isGroundWaiting(ground);
-export const canUnload = ({ motion }: Mission): boolean => canUnloadWheels(motion);
+export const hasAlarm = ({ ground }: Mission): boolean => ground.alarm;
+// Going by the last reading.
+export const canUnload = ({ ground }: Mission): boolean => canUnloadWheels(ground.frame);
 
 // Nothing more will happen without a command. A fault waits for its fix.
 export const isSettled = (state: Mission): boolean => {
@@ -36,10 +46,16 @@ export const isSettled = (state: Mission): boolean => {
   return isFaulted(state) ? state.trouble.fix === null : isIdle(WORLD, state);
 };
 
+// Settled, and the ground station knows it: it is receiving a healthy satellite, or
+// it has noticed the fault.
+export const isSettledOnConsole = (state: Mission): boolean =>
+  isSettled(state) && (isFaulted(state) ? hasAlarm(state) : state.ground.locked && !hasAlarm(state));
+
+// A fix does nothing when nothing is broken.
 const receive = (state: Mission, { fix, ...orders }: Command): Mission => ({
   ...state,
   flight: { ...state.flight, ...orders },
-  trouble: fix === undefined ? state.trouble : { ...state.trouble, fix, fixResult: "none" },
+  trouble: fix === undefined || !isFaulted(state) ? state.trouble : { ...state.trouble, fix, fixResult: "none" },
 });
 
 // The first flight command starts the wait for a fault.
@@ -49,20 +65,23 @@ const engage = (state: Mission, { orbit, pointing, unload }: Command): Mission =
   return { ...state, schedule: startCalm(state.schedule) };
 };
 
+const deliver = (state: Mission): Mission =>
+  isWaiting(state) && hasSignal(state)
+    ? { ...receive(state, state.ground.pending), ground: markSent(state.ground) }
+    : state;
+
 // Commands sent with no signal wait on the ground until it is back.
 export const command = (state: Mission, order: Command): Mission => {
   const engaged = engage(state, order);
-  return hasSignal(engaged) ? receive(engaged, order) : { ...engaged, ground: queue(engaged.ground, order) };
+  return deliver({ ...engaged, ground: queue(engaged.ground, order) });
 };
 
 // Whether somebody has the controls open. Faults only come while they do.
 export const watch = (state: Mission, watched: boolean): Mission =>
   state.schedule.watched === watched ? state : { ...state, schedule: { ...state.schedule, watched } };
 
-const deliver = (state: Mission): Mission =>
-  isWaiting(state) && hasSignal(state) ? { ...receive(state, state.ground.pending), ground: initialGround() } : state;
-
-const canStartFault = (state: Mission): boolean => !isFaulted(state) && isSettled(state) && hasSignal(state);
+const canStartFault = (state: Mission): boolean =>
+  !isFaulted(state) && isSettled(state) && hasSignal(state) && !hasAlarm(state);
 
 // Starts only from quiet flight in view, so that every symptom comes from the
 // fault itself. Returns the state unchanged when it cannot start yet.
@@ -102,5 +121,7 @@ export const step = (state: Mission): Mission => {
   const craft = stepSatellite(WORLD, delivered, trouble.fault);
   const isRepaired = isFaulted(delivered) && trouble.fault === null;
   const schedule = isRepaired ? startCalm(delivered.schedule) : countDown(delivered.schedule);
-  return startDueFault({ ...craft, ground: delivered.ground, trouble, schedule });
+  const isInView = hasSignal({ ...delivered, ...craft });
+  const ground = listen(WORLD, delivered.ground, isInView ? transmit(craft, trouble.fault) : null);
+  return startDueFault({ ...craft, ground, trouble, schedule });
 };

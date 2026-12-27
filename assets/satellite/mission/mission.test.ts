@@ -19,10 +19,12 @@ import {
   canUnload,
   command,
   consoleView,
+  hasAlarm,
   hasSignal,
   initialState as initialMission,
   isFaulted,
   isSettled,
+  isSettledOnConsole,
   isWaiting,
   requestFault,
   requested,
@@ -45,6 +47,10 @@ type RecordedSnapshot = {
 
 type FaultSnapshot = {
   readonly status: string;
+  // What the ground shows at the time.
+  readonly locked: boolean;
+  readonly alarm: boolean;
+  readonly shownAngle: number;
   readonly attitude: number;
   readonly wheelLoad: number;
 };
@@ -80,6 +86,11 @@ const asObject = (value: unknown): object => {
 
 const asNumber = (value: unknown): number => {
   assert.ok(typeof value === "number", "expected number");
+  return value;
+};
+
+const asBoolean = (value: unknown): boolean => {
+  assert.ok(typeof value === "boolean", "expected boolean");
   return value;
 };
 
@@ -122,6 +133,9 @@ const parseFaultSnapshots = (value: unknown): FaultSnapshot[] => {
     const obj = asObject(entry);
     return {
       status: asString(Reflect.get(obj, "status")),
+      locked: asBoolean(Reflect.get(obj, "locked")),
+      alarm: asBoolean(Reflect.get(obj, "alarm")),
+      shownAngle: asNumber(Reflect.get(obj, "shownAngle")),
       attitude: asNumber(Reflect.get(obj, "attitude")),
       wheelLoad: asNumber(Reflect.get(obj, "wheelLoad")),
     };
@@ -195,7 +209,7 @@ const wrap = (angle: number): number => angle - 360 * Math.round(angle / 360);
 const telemetry = (state: Mission): Readout => formatReadout(consoleView(state));
 const reportedAngle = (state: Mission): number => consoleView(state).telemetry.angle;
 // The true error, even while a hung computer repeats an old one.
-const pointingError = (state: Mission): number => sense(WORLD, state, state.trouble.fault).pointingError;
+const pointingError = (state: Mission): number => sense(WORLD, state, state.trouble.fault, 0).pointingError;
 const isBurning = (state: Mission): boolean => sceneView(state).engineOn;
 const phaseOf = (state: Mission): Mission["flight"]["maneuver"]["phase"] => state.flight.maneuver.phase;
 const project = (radius: number, angle: number): Position => projectFrom(WORLD.observer, radius, angle);
@@ -232,6 +246,7 @@ const runUntil = (state: Mission, reached: (current: Mission) => boolean, what: 
   foldUntil(state, null, () => null, reached, what).state;
 
 const settle = (state: Mission): Mission => runUntil(state, isSettled, "settled");
+const settleOnConsole = (state: Mission): Mission => runUntil(state, isSettledOnConsole, "settled on the console");
 const fly = (state: Mission, order: Command): Mission => settle(command(state, order));
 const loseSignal = (state: Mission): Mission => runUntil(state, (s) => !hasSignal(s), "signal lost");
 const causeFault = (fault: Fault, state: Mission = initialState()): Mission => {
@@ -415,7 +430,7 @@ describe("telemetry", () => {
     const coasting = runUntil(burning, (s) => phaseOf(s) === "coast", "coasting");
     assert.equal(telemetry(coasting).status, "Coasting");
 
-    const faulted = run(causeFault("deadRadio"), 1);
+    const faulted = run(causeFault("stoppedWheel"), 1);
     assert.equal(telemetry(faulted).status, "Safe mode");
   });
 });
@@ -547,7 +562,7 @@ describe("faults", () => {
 
     it(`flies on normally after ${fault}`, () => {
       const cured = tryFix(run(causeFault(fault), 20), FAULTS[fault].fix);
-      assert.equal(telemetry(settle(cured)).status, "Nominal");
+      assert.equal(telemetry(settleOnConsole(cured)).status, "Nominal");
     });
 
     it(`lasts through any number of wrong fixes for ${fault}`, () => {
@@ -620,10 +635,15 @@ describe("faults", () => {
   it("hungComputer repeats its last readout while the satellite flies on", () => {
     const start = causeFault("hungComputer");
     const later = run(start, 8);
-    assert.deepEqual(telemetry(later), telemetry(start));
+    // The ground works out the countdown by itself, so that one still runs.
+    const { next: shownNext, ...shown } = telemetry(later);
+    const { next: startNext, ...before } = telemetry(start);
+    assert.deepEqual(shown, before);
+    assert.notEqual(shownNext, startNext);
     assert.ok(later.motion.angle > start.motion.angle + 90);
     assert.ok(later.motion.wheelLoad > start.motion.wheelLoad);
-    assert.equal(telemetry(loseSignal(start)).signal, "Locked");
+    assert.equal(telemetry(later).signal, "Locked");
+    assert.equal(telemetry(loseSignal(start)).signal, "Lost");
 
     const cured = tryFix(later, "reboot");
     assert.equal(reportedAngle(cured), cured.motion.angle);
@@ -631,7 +651,7 @@ describe("faults", () => {
   });
 
   it("deadRadio loses the signal in plain view", () => {
-    const start = causeFault("deadRadio");
+    const start = step(causeFault("deadRadio"));
     assert.ok(hasSignal(start));
     assert.equal(telemetry(start).signal, "Lost");
     assert.equal(telemetry(start).next, "Unknown");
@@ -696,7 +716,7 @@ describe("safe mode", () => {
         const acted = act(state, random);
         state = run(isFaulted(acted) ? state : acted, random() * 15, (s) =>
           // Not even for one step: the computer predicts normal flight exactly.
-          assert.ok(!isSafe(s) && s.flight.health.doubtSeconds === 0, `seed ${seed}`),
+          assert.ok(!isSafe(s) && s.flight.health.doubtSeconds === 0 && !hasAlarm(s), `seed ${seed}`),
         );
       }
     }
@@ -709,6 +729,75 @@ describe("safe mode", () => {
       "nearly full wheels",
     );
     assert.ok(isSafe(run(causeFault("stuckJet", nearlyFull), 1)));
+  });
+});
+
+describe("the ground station's view", () => {
+  it("freezes at the last frame behind the planet, while the satellite flies on", () => {
+    const lost = loseSignal(command(initialState(), { orbit: "high" }));
+    const shown = consoleView(lost);
+    const later = run(lost, 1);
+    assert.ok(!hasSignal(later));
+    assert.deepEqual(consoleView(later).telemetry, shown.telemetry);
+    assert.equal(consoleView(later).altitude, shown.altitude);
+    assert.notEqual(sceneView(later).position.x, sceneView(lost).position.x);
+    const back = runUntil(later, hasSignal, "signal back");
+    assert.deepEqual(consoleView(back).telemetry, back.frame);
+  });
+
+  it("depends on nothing the station has not received", () => {
+    const { ground } = run(causeFault("stuckJet"), 5);
+    const elsewhere = { ...run(command(initialState(), { orbit: "low" }), 50), ground };
+    const broken = { ...run(causeFault("deadRadio"), 9), ground };
+    assert.deepEqual(consoleView(elsewhere), consoleView(broken));
+    assert.equal(hasAlarm(elsewhere), hasAlarm(broken));
+    assert.equal(canUnload(elsewhere), canUnload(broken));
+  });
+
+  // Long enough for a fault that starts just before the satellite goes behind the
+  // planet: some patience, the time out of view, and patience again.
+  const MAX_NOTICE_SECONDS = 7.5;
+  for (const orbit of ORBIT_NAMES) {
+    for (const fault of FAULT_NAMES) {
+      it(`raises the alarm for ${fault} in the ${orbit} orbit, and drops it after the repair`, () => {
+        const start = fly(initialState(), { orbit });
+        for (let wait = 0; wait < 30; wait += 3) {
+          const broken = causeFault(fault, run(start, wait));
+          assert.ok(!hasAlarm(step(broken)), "nobody can tell at once");
+          const alarmed = run(broken, MAX_NOTICE_SECONDS);
+          assert.ok(hasAlarm(alarmed), `started ${wait} s later`);
+          const still = run(alarmed, 30, (state) => assert.ok(hasAlarm(state)));
+          const end = settleOnConsole(tryFix(still, FAULTS[fault].fix));
+          assert.ok(!hasAlarm(end));
+          assert.ok(!isFaulted(end));
+        }
+      });
+    }
+  }
+
+  it("notices a dead radio even if an orbit was ordered just before", () => {
+    const sent = command(run(causeFault("deadRadio"), 0.2), { orbit: "high" });
+    assert.ok(hasAlarm(run(sent, 6.5)));
+  });
+
+  it("ignores a fix that comes after the repair", () => {
+    const repaired = tryFix(run(causeFault("stuckJet"), 5), "closeValves");
+    assert.ok(hasAlarm(repaired) && !isFaulted(repaired));
+    const again = command(repaired, { fix: "reboot" });
+    assert.equal(requested(again).fix, null);
+    assert.equal(again.trouble.fixResult, "worked");
+  });
+
+  it("starts no fault until the alarm for the last one is over", () => {
+    const quiet = initialState();
+    const alarmed = { ...quiet, ground: { ...quiet.ground, alarm: true } };
+    assert.equal(startFault(alarmed, "stuckJet"), alarmed);
+  });
+
+  it("delivers an order that waited before one sent the moment the signal is back", () => {
+    const waiting = command(loseSignal(initialState()), { pointing: "planet" });
+    const back = runUntil(waiting, hasSignal, "signal back");
+    assert.equal(step(command(back, { pointing: "travel" })).flight.pointing, "travel");
   });
 });
 
@@ -745,7 +834,7 @@ describe("saved flights", () => {
     assert.ok(!restored.flight.health.safeMode);
     assert.ok(!isFaulted(restored));
     assert.ok(!isWaiting(restored));
-    assert.equal(telemetry(settle(restored)).status, "Nominal");
+    assert.equal(telemetry(settleOnConsole(restored)).status, "Nominal");
   });
 
   const good = initialState();
@@ -756,11 +845,17 @@ describe("saved flights", () => {
   // Without this, every case below would pass even if all saves were refused.
   it("come back unchanged from a save with nothing wrong", () => {
     const flown = run(command(initialState(), { orbit: "high" }), 7);
-    assert.deepEqual(restore(save(flown)), {
-      ...flown,
+    const { frame, ground, ...rest } = restore(save(flown));
+    assert.deepEqual(rest, {
+      motion: flown.motion,
+      trouble: flown.trouble,
       flight: { ...flown.flight, health: initialHealth(flown.motion) },
       schedule: initialState().schedule,
     });
+    // The station starts from a new frame, with the same readings in it.
+    assert.deepEqual(frame, { ...flown.frame, frameNumber: 0 });
+    assert.deepEqual(ground.frame, frame);
+    assert.deepEqual(requested(flown), requested({ ...flown, ground }));
   });
 
   for (const { name, path, value } of FIXTURES.invalidStateCases) {
@@ -864,7 +959,7 @@ describe("random flights", () => {
       const idle = settle(end);
       const activeFault = idle.trouble.fault;
       const healthy = activeFault !== null ? tryFix(idle, FAULTS[activeFault].fix) : idle;
-      assert.equal(telemetry(settle(healthy)).status, "Nominal");
+      assert.equal(telemetry(settleOnConsole(healthy)).status, "Nominal");
     });
   }
 
@@ -1082,6 +1177,9 @@ describe("the recorded flight", () => {
 
 const faultSnapshot = (state: Mission): FaultSnapshot => ({
   status: state.frame.status,
+  locked: consoleView(state).locked,
+  alarm: hasAlarm(state),
+  shownAngle: reportedAngle(state),
   attitude: state.motion.attitude,
   wheelLoad: state.motion.wheelLoad,
 });
@@ -1110,7 +1208,9 @@ describe("the recorded faults", () => {
       for (const [i, actual] of flown.entries()) {
         const expected = wanted[i]!;
         assert.equal(actual.status, expected.status, `snapshot ${i}`);
-        for (const field of ["attitude", "wheelLoad"] as const) {
+        assert.equal(actual.locked, expected.locked, `snapshot ${i}`);
+        assert.equal(actual.alarm, expected.alarm, `snapshot ${i}`);
+        for (const field of ["shownAngle", "attitude", "wheelLoad"] as const) {
           const diff = Math.abs(actual[field] - expected[field]);
           assert.ok(diff < tolerance, `snapshot ${i} ${field}: ${actual[field]}, not ${expected[field]}`);
         }

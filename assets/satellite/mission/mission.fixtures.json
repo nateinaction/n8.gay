@@ -92,7 +92,32 @@
     "calmSteps": [8732, 9967, 6913, 10097, 7761, 6399],
     "faults": ["stoppedWheel", "hungComputer", "stuckJet", "deadRadio", "stuckJet", "hungComputer"]
   },
-  "recordedFaults": {"stuckJet": [{"status": "nominal", "attitude": -32.521716819, "wheelLoad": 0.3417}, {"status": "safeMode", "attitude": -2.332734361, "wheelLoad": 0.6717}, {"status": "safeMode", "attitude": -131.921125573, "wheelLoad": 1}, {"status": "nominal", "attitude": 116.889791388, "wheelLoad": 0.2085}], "stoppedWheel": [{"status": "nominal", "attitude": -38.252442295, "wheelLoad": 0.3117}, {"status": "safeMode", "attitude": -54.492356264, "wheelLoad": 0.3117}, {"status": "safeMode", "attitude": -90.845791325, "wheelLoad": 0.3117}, {"status": "nominal", "attitude": 116.889791388, "wheelLoad": 0.5276}], "hungComputer": [{"status": "nominal", "attitude": -35.65625, "wheelLoad": 0.3147}, {"status": "nominal", "attitude": -35.65625, "wheelLoad": 0.3477}, {"status": "nominal", "attitude": -35.65625, "wheelLoad": 0.4557}, {"status": "nominal", "attitude": 116.889791388, "wheelLoad": 0.6957}], "deadRadio": [{"status": "nominal", "attitude": -32.521716819, "wheelLoad": 0.3147}, {"status": "safeMode", "attitude": -2.332734361, "wheelLoad": 0.3477}, {"status": "safeMode", "attitude": -0.000277228, "wheelLoad": 0.4557}, {"status": "nominal", "attitude": 116.889791388, "wheelLoad": 0.6957}]},
+  "recordedFaults": {
+    "stuckJet": [
+      { "status": "nominal", "locked": true, "alarm": false, "shownAngle": 63.375, "attitude": -32.521716819, "wheelLoad": 0.3417 },
+      { "status": "safeMode", "locked": true, "alarm": true, "shownAngle": 104.625, "attitude": -2.332734361, "wheelLoad": 0.6717 },
+      { "status": "safeMode", "locked": true, "alarm": true, "shownAngle": 239.625, "attitude": -131.921125573, "wheelLoad": 1 },
+      { "status": "nominal", "locked": true, "alarm": false, "shownAngle": 539.625, "attitude": 116.889791388, "wheelLoad": 0.2085 }
+    ],
+    "stoppedWheel": [
+      { "status": "nominal", "locked": true, "alarm": false, "shownAngle": 63.375, "attitude": -38.252442295, "wheelLoad": 0.3117 },
+      { "status": "safeMode", "locked": true, "alarm": true, "shownAngle": 104.625, "attitude": -54.492356264, "wheelLoad": 0.3117 },
+      { "status": "safeMode", "locked": true, "alarm": true, "shownAngle": 239.625, "attitude": -90.845791325, "wheelLoad": 0.3117 },
+      { "status": "nominal", "locked": true, "alarm": false, "shownAngle": 539.625, "attitude": 116.889791388, "wheelLoad": 0.5276 }
+    ],
+    "hungComputer": [
+      { "status": "nominal", "locked": true, "alarm": false, "shownAngle": 59.625, "attitude": -35.65625, "wheelLoad": 0.3147 },
+      { "status": "nominal", "locked": true, "alarm": true, "shownAngle": 59.625, "attitude": -35.65625, "wheelLoad": 0.3477 },
+      { "status": "nominal", "locked": true, "alarm": true, "shownAngle": 59.625, "attitude": -35.65625, "wheelLoad": 0.4557 },
+      { "status": "nominal", "locked": true, "alarm": false, "shownAngle": 539.625, "attitude": 116.889791388, "wheelLoad": 0.6957 }
+    ],
+    "deadRadio": [
+      { "status": "nominal", "locked": false, "alarm": false, "shownAngle": 59.625, "attitude": -32.521716819, "wheelLoad": 0.3147 },
+      { "status": "safeMode", "locked": false, "alarm": true, "shownAngle": 59.625, "attitude": -2.332734361, "wheelLoad": 0.3477 },
+      { "status": "safeMode", "locked": false, "alarm": true, "shownAngle": 59.625, "attitude": -0.000277228, "wheelLoad": 0.4557 },
+      { "status": "nominal", "locked": true, "alarm": false, "shownAngle": 539.625, "attitude": 116.889791388, "wheelLoad": 0.6957 }
+    ]
+  },
   "invalidRawSaves": {
     "nothing saved": null,
     "text that is not JSON": "{",

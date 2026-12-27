@@ -20,6 +20,10 @@ export type Status = "safeMode" | "mainBurn" | "slewing" | "unloading" | "nomina
 // One frame of readings. It carries the orbit, so that the ground can work out
 // for itself where the satellite is going.
 export type Telemetry = {
+  // Goes up by one with every frame, so that a repeated one shows.
+  readonly frameNumber: number;
+  // The radius the satellite is flying to, or staying at.
+  readonly targetRadius: number;
   readonly radius: number;
   readonly radialSpeed: number;
   readonly momentum: number;

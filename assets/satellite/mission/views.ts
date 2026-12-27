@@ -1,9 +1,8 @@
 // The two ways to look at a mission. Comparing them is how visitors find a fault.
-import { secondsToSignalChange } from "../ground/index.ts";
+import { predictSignalChange } from "../ground/index.ts";
 import { type Point, type Position, orbitPath, project } from "../physics/index.ts";
 import type { Fix, OrbitName, Pointing, Telemetry } from "../protocol/index.ts";
 import { type Jets, isBurning } from "../satellite/index.ts";
-import { hasSignal } from "./flight.ts";
 import { type Mission, START_ANGLE, WORLD } from "./state.ts";
 
 // What is really happening.
@@ -23,8 +22,9 @@ export const sceneView = ({ motion, flight, trouble }: Mission): SceneView => ({
   ring: orbitPath(WORLD, motion),
 });
 
-// What the ground station shows.
+// What the ground station shows, all of it from what it has received.
 export type ConsoleView = {
+  // The last frame, however old it is.
   readonly telemetry: Telemetry;
   readonly orbitNumber: number;
   // Above the surface, in planet radii.
@@ -34,23 +34,22 @@ export type ConsoleView = {
   readonly signalChange: number | "never" | "unknown";
 };
 
-export const consoleView = (state: Mission): ConsoleView => {
-  const { frame: telemetry, trouble } = state;
-  const dead = trouble.fault === "deadRadio";
+export const consoleView = ({ ground }: Mission): ConsoleView => {
+  const { frame: telemetry, locked } = ground;
   return {
     telemetry,
     orbitNumber: Math.floor((telemetry.angle - START_ANGLE) / 360) + 1,
     altitude: (telemetry.radius - WORLD.planet.radius) / WORLD.planet.radius,
-    locked: trouble.fault === "hungComputer" || (hasSignal(state) && !dead),
-    signalChange: dead ? "unknown" : (secondsToSignalChange(WORLD, telemetry) ?? "never"),
+    locked,
+    signalChange: predictSignalChange(WORLD, ground),
   };
 };
 
 export type Requested = { readonly orbit: OrbitName; readonly pointing: Pointing; readonly fix: Fix | null };
 
 // What the visitor last asked for, whether or not it has reached the satellite.
-export const requested = ({ flight, trouble, ground }: Mission): Requested => ({
-  orbit: ground.pending.orbit ?? flight.orbit,
-  pointing: ground.pending.pointing ?? flight.pointing,
-  fix: ground.pending.fix ?? trouble.fix,
+export const requested = ({ trouble, ground: { pending, ordered } }: Mission): Requested => ({
+  orbit: pending.orbit ?? ordered.orbit,
+  pointing: pending.pointing ?? ordered.pointing,
+  fix: pending.fix ?? trouble.fix,
 });
