@@ -81,7 +81,7 @@ zbarimg -q static/qr.png
 | `data/work.toml` | Projects and upstream PRs in the homepage's GitHub section. Counts are typed in by hand |
 | `layouts/partials/orbit.html` | The planet and satellite illustration |
 | `layouts/partials/satellite.html` | The satellite's telemetry and the visitor's controls |
-| `assets/satellite/` | Flies the satellite: `simulation.js` is the physics and the faults, `main.js` draws it and takes commands |
+| `assets/satellite/` | Flies the satellite: `mission/` runs the physics, the satellite and its ground station, `ui/` draws it and takes commands |
 | `layouts/partials/stars.html` | The background stars, matching the ones in the logo |
 | `static/sky.js` | Remembers the stars' brightness between pages, in local storage |
 | `layouts/shortcodes/photo.html` | A captioned photo from `assets/photos/`, resized at build time |
