@@ -2,6 +2,7 @@ import { initialGround, isWaiting as isGroundWaiting, queue } from "../ground/in
 import { STEP, isHidden } from "../physics/index.ts";
 import type { Command, Fix } from "../protocol/index.ts";
 import { type Fault, canUnload as canUnloadWheels, isIdle, sense, step as stepSatellite } from "../satellite/index.ts";
+import { countDown, isDue, pickFault, startCalm } from "./schedule.ts";
 import { type Mission, type Trouble, WORLD } from "./state.ts";
 
 // What can break. Each fault has one fix, and leaves its own trace in the
@@ -41,22 +42,48 @@ const receive = (state: Mission, { fix, ...orders }: Command): Mission => ({
   trouble: fix === undefined ? state.trouble : { ...state.trouble, fix, fixResult: "none" },
 });
 
+// The first flight command starts the wait for a fault.
+const engage = (state: Mission, { orbit, pointing, unload }: Command): Mission => {
+  const isFlightOrder = orbit !== undefined || pointing !== undefined || unload !== undefined;
+  if (!isFlightOrder || isFaulted(state) || state.schedule.calmSteps !== null) return state;
+  return { ...state, schedule: startCalm(state.schedule) };
+};
+
 // Commands sent with no signal wait on the ground until it is back.
-export const command = (state: Mission, order: Command): Mission =>
-  hasSignal(state) ? receive(state, order) : { ...state, ground: queue(state.ground, order) };
+export const command = (state: Mission, order: Command): Mission => {
+  const engaged = engage(state, order);
+  return hasSignal(engaged) ? receive(engaged, order) : { ...engaged, ground: queue(engaged.ground, order) };
+};
+
+// Whether somebody has the controls open. Faults only come while they do.
+export const watch = (state: Mission, watched: boolean): Mission =>
+  state.schedule.watched === watched ? state : { ...state, schedule: { ...state.schedule, watched } };
 
 const deliver = (state: Mission): Mission =>
   isWaiting(state) && hasSignal(state) ? { ...receive(state, state.ground.pending), ground: initialGround() } : state;
 
+const canStartFault = (state: Mission): boolean => !isFaulted(state) && isSettled(state) && hasSignal(state);
+
 // Starts only from quiet flight in view, so that every symptom comes from the
 // fault itself. Returns the state unchanged when it cannot start yet.
 export const startFault = (state: Mission, fault: Fault): Mission => {
-  if (isFaulted(state) || !isSettled(state) || !hasSignal(state)) return state;
+  if (!canStartFault(state)) return state;
   const heldFrame = fault === "hungComputer" ? sense(WORLD, state, null) : null;
   return {
     ...state,
     trouble: { ...state.trouble, fault, faultSeconds: 0, heldFrame, fix: null, fixResult: "none" },
+    schedule: { ...state.schedule, calmSteps: null, lastFault: fault },
   };
+};
+
+// Ends the calm. The fault still waits until it can start.
+export const requestFault = (state: Mission): Mission =>
+  isFaulted(state) ? state : { ...state, schedule: { ...state.schedule, calmSteps: 0 } };
+
+const startDueFault = (state: Mission): Mission => {
+  if (!isDue(state.schedule) || !canStartFault(state)) return state;
+  const { fault, schedule } = pickFault(state.schedule);
+  return startFault({ ...state, schedule }, fault);
 };
 
 const stepTrouble = (trouble: Trouble): Trouble => {
@@ -74,5 +101,7 @@ export const step = (state: Mission): Mission => {
   const delivered = deliver(state);
   const trouble = stepTrouble(delivered.trouble);
   const { motion, flight } = stepSatellite(WORLD, delivered, trouble.fault);
-  return { motion, flight, ground: delivered.ground, trouble };
+  const isRepaired = isFaulted(delivered) && trouble.fault === null;
+  const schedule = isRepaired ? startCalm(delivered.schedule) : countDown(delivered.schedule);
+  return startDueFault({ motion, flight, ground: delivered.ground, trouble, schedule });
 };

@@ -2,6 +2,7 @@ import type { Motion } from "../physics/index.ts";
 import type { Command, OrbitName, Pointing } from "../protocol/index.ts";
 import { POINTINGS } from "../protocol/index.ts";
 import { type Flight, type Maneuver, ORBITS } from "../satellite/index.ts";
+import { initialSchedule } from "./schedule.ts";
 import { type Mission, initialState, initialTrouble } from "./state.ts";
 
 // Raise this when a change to the state makes older saves mean something else.
@@ -72,7 +73,7 @@ const parsePending = (value: unknown): Command | null => {
   };
 };
 
-const parseMission = (saved: unknown): Mission | null => {
+const parseMission = (saved: unknown, seed: number): Mission | null => {
   if (!isFields(saved) || saved["version"] !== VERSION) return null;
   const { ground, trouble } = saved;
   if (!isFields(ground) || !isFields(trouble)) return null;
@@ -82,22 +83,30 @@ const parseMission = (saved: unknown): Mission | null => {
   const recoveries = trouble["recoveries"];
   if (motion === null || flight === null || pending === null) return null;
   if (!isNumber(recoveries) || recoveries < 0) return null;
-  return { motion, flight, ground: { pending }, trouble: { ...initialTrouble(), recoveries } };
+  return {
+    motion,
+    flight,
+    ground: { pending },
+    trouble: { ...initialTrouble(), recoveries },
+    schedule: initialSchedule(seed),
+  };
 };
 
-export const save = (state: Mission): string => JSON.stringify({ version: VERSION, ...state });
+// Leaves out the schedule: a new visit starts calm, from a seed of its own.
+export const save = ({ motion, flight, ground, trouble }: Mission): string =>
+  JSON.stringify({ version: VERSION, motion, flight, ground, trouble });
 
 // Reads a saved state. Anything malformed gives the initial state instead, so a
 // bad value in storage cannot strand the satellite. An unfinished orbit change is
 // saved like the rest and carries on. A fault does not: somebody coming back finds
 // a working satellite.
-export const restore = (text: string | null): Mission => {
-  if (text === null) return initialState();
+export const restore = (text: string | null, seed: number): Mission => {
+  if (text === null) return initialState(seed);
   let saved: unknown;
   try {
     saved = JSON.parse(text);
   } catch {
-    return initialState();
+    return initialState(seed);
   }
-  return parseMission(saved) ?? initialState();
+  return parseMission(saved, seed) ?? initialState(seed);
 };

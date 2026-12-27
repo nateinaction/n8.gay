@@ -2,10 +2,8 @@
 // result, and passes on the visitor's commands. layouts/partials/satellite.html
 // loads it right after the markup it needs.
 import {
-  FAULT_NAMES,
   FAULTS,
   STEP,
-  type Fault,
   type Mission,
   type SceneView,
   canUnload,
@@ -16,12 +14,13 @@ import {
   isFaulted,
   isSettled,
   isWaiting,
+  requestFault,
   requested,
   restore,
   save,
   sceneView,
-  startFault,
   step,
+  watch,
 } from "../mission/index.ts";
 import type { Command } from "../protocol/index.ts";
 import { formatReadout } from "./format.ts";
@@ -35,17 +34,17 @@ const MAX_FRAME_SECONDS = 0.1;
 const MAX_SKIP_SECONDS = 180;
 // With reduced motion, how far to skip ahead for a fault's symptoms to show.
 const SYMPTOM_SECONDS = 8;
-// How long flight stays trouble-free after a command or a repair: at least the
-// first number, plus up to the second.
-const CALM_SECONDS = { least: 50, spread: 50 };
+
+// The only randomness on the page. The mission draws everything else from it.
+const pickSeed = (): number => Math.floor(Math.random() * 2 ** 32);
 
 // Storage throws when the visitor blocks site data. The satellite then just
 // starts from the beginning, so there is nothing to report.
-const load = (): Mission => {
+const load = (seed: number): Mission => {
   try {
-    return restore(localStorage.getItem(STORAGE_KEY));
+    return restore(localStorage.getItem(STORAGE_KEY), seed);
   } catch {
-    return initialState();
+    return initialState(seed);
   }
 };
 const store = (state: Mission): void => {
@@ -56,25 +55,17 @@ const store = (state: Mission): void => {
   }
 };
 
-const skipToSettled = (state: Mission): Mission => {
+const skipUntil = (state: Mission, reached: (current: Mission) => boolean): Mission => {
   let current = state;
-  for (let i = 0; i < MAX_SKIP_SECONDS / STEP && !isSettled(current); i += 1) {
-    current = step(current);
-  }
+  for (let i = 0; i < MAX_SKIP_SECONDS / STEP && !reached(current); i += 1) current = step(current);
   return current;
 };
+const skipToSettled = (state: Mission): Mission => skipUntil(state, isSettled);
 
 const skip = (state: Mission, seconds: number): Mission => {
   let current = state;
   for (let i = 0; i < seconds / STEP; i += 1) current = step(current);
   return current;
-};
-
-const pickFault = (previous: Fault | null): Fault => {
-  const names = FAULT_NAMES.filter((name) => name !== previous);
-  const picked = names[Math.floor(Math.random() * names.length)];
-  if (picked === undefined) throw new Error("satellite: there is no fault to pick");
-  return picked;
 };
 
 // What to tell the visitor about the change from one state to the next, if
@@ -144,9 +135,6 @@ type Session = {
   readonly read: () => Mission;
   readonly write: (next: Mission) => void;
   readonly advance: (next: Mission) => void;
-  readonly scheduleFault: (seconds?: number) => void;
-  readonly hasCalm: () => boolean;
-  readonly tryFault: () => void;
   readonly draw: () => void;
   readonly frame: (now: number) => void;
 };
@@ -158,14 +146,6 @@ type Controls = {
   readonly unload: () => void;
   readonly onMotionChange: () => void;
   readonly onPagehide: () => void;
-};
-
-const skipToFaultWindow = (state: Mission): Mission => {
-  let current = state;
-  for (let i = 0; i < MAX_SKIP_SECONDS / STEP && !(isSettled(current) && hasSignal(current)); i += 1) {
-    current = step(current);
-  }
-  return current;
 };
 
 const bindControls = (view: View, reducedMotion: MediaQueryList, controls: Controls): void => {
@@ -195,7 +175,6 @@ const createActions = (view: View, reducedMotion: MediaQueryList, session: Sessi
       view.message.textContent = "The satellite is not taking orders. Fix the fault first.";
       return;
     }
-    if (!session.hasCalm()) session.scheduleFault();
     send(order);
   };
 
@@ -212,11 +191,10 @@ const createActions = (view: View, reducedMotion: MediaQueryList, session: Sessi
       return;
     }
     view.message.textContent = "A fault is on its way.";
-    session.scheduleFault(0);
+    session.write(requestFault(session.read()));
     if (!reducedMotion.matches) return;
-    // Nothing moves by itself here, so fly on to where a fault can start.
-    session.write(skipToFaultWindow(session.read()));
-    session.tryFault();
+    // Nothing moves by itself here, so fly on to where the fault can start.
+    session.advance(watch(skipUntil(watch(session.read(), true), isFaulted), false));
     session.write(skip(session.read(), SYMPTOM_SECONDS));
     session.draw();
   };
@@ -230,37 +208,17 @@ const createActions = (view: View, reducedMotion: MediaQueryList, session: Sessi
   return { fly, repair, causeFault, unload };
 };
 
-const nextCalmSeconds = (): number => CALM_SECONDS.least + Math.random() * CALM_SECONDS.spread;
-
 const createSession = (view: View, reducedMotion: MediaQueryList): Session => {
-  let state = load();
+  let state = load(pickSeed());
   let last: number | null = null;
   let readoutAt = 0;
   let owed = 0;
-  // Seconds until the next fault. Null until the visitor sends a command, so
-  // nobody who just came to read sees a broken satellite.
-  let calm: number | null = null;
-  let lastFault: Fault | null = null;
-
-  const scheduleFault = (seconds?: number): void => {
-    calm = seconds ?? nextCalmSeconds();
-  };
 
   // Moves to the next state, and reports what the visitor should know about it.
   const advance = (next: Mission): void => {
     const message = describeChange(state, next);
     if (message !== null) view.message.textContent = message;
-    if (isFaulted(state) && !isFaulted(next)) scheduleFault();
     state = next;
-  };
-
-  const tryFault = (): void => {
-    const fault = pickFault(lastFault);
-    const next = startFault(state, fault);
-    if (next === state) return;
-    lastFault = fault;
-    calm = null;
-    advance(next);
   };
 
   const draw = (): void => {
@@ -271,18 +229,15 @@ const createSession = (view: View, reducedMotion: MediaQueryList): Session => {
   const frame = (now: number): void => {
     if (reducedMotion.matches) {
       last = null;
-      state = skipToSettled(state);
+      // No fault starts by itself without motion to show it.
+      state = skipToSettled(watch(state, false));
       draw();
       return;
     }
-    const passed = Math.min(MAX_FRAME_SECONDS, last === null ? 0 : (now - last) / 1000);
-    owed += passed;
+    owed += Math.min(MAX_FRAME_SECONDS, last === null ? 0 : (now - last) / 1000);
     last = now;
+    state = watch(state, view.controls.open);
     for (; owed >= STEP; owed -= STEP) advance(step(state));
-    if (calm !== null && view.controls.open) {
-      calm -= passed;
-      if (calm <= 0) tryFault();
-    }
     drawSpacecraft(view, state);
     if (now - readoutAt >= READOUT_MS) {
       readoutAt = now;
@@ -295,7 +250,7 @@ const createSession = (view: View, reducedMotion: MediaQueryList): Session => {
     state = next;
   };
 
-  return { read: () => state, write, advance, scheduleFault, hasCalm: () => calm !== null, tryFault, draw, frame };
+  return { read: () => state, write, advance, draw, frame };
 };
 
 const start = (view: View): void => {

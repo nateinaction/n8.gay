@@ -2,6 +2,7 @@ import { type Ground, initialGround } from "../ground/index.ts";
 import { type Motion, type World, circularMomentum } from "../physics/index.ts";
 import type { Fix, Telemetry } from "../protocol/index.ts";
 import { type Fault, type Flight, ORBITS, initialFlight } from "../satellite/index.ts";
+import { type Schedule, initialSchedule } from "./schedule.ts";
 
 export const WORLD: World = {
   // Gravity, chosen so that the middle orbit takes 24 seconds.
@@ -26,6 +27,7 @@ export type Mission = {
   readonly flight: Flight;
   readonly ground: Ground;
   readonly trouble: Trouble;
+  readonly schedule: Schedule;
 };
 
 export const initialTrouble = (): Trouble => ({
@@ -38,7 +40,8 @@ export const initialTrouble = (): Trouble => ({
   recoveries: 0,
 });
 
-export const initialState = (): Mission => ({
+// The seed decides when faults come and which, for the whole mission.
+export const initialState = (seed: number): Mission => ({
   motion: {
     radius: ORBITS.middle,
     radialSpeed: 0,
@@ -51,4 +54,5 @@ export const initialState = (): Mission => ({
   flight: initialFlight(),
   ground: initialGround(),
   trouble: initialTrouble(),
+  schedule: initialSchedule(seed),
 });
