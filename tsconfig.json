@@ -22,5 +22,5 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["assets/satellite/**/*.ts"]
+  "include": ["assets/satellite/**/*.ts", "tests/**/*.ts", "tests/node.d.ts"]
 }

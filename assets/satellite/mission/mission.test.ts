@@ -5,12 +5,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-import { orbitPath as pathOf, project as projectFrom } from "../physics/index.ts";
-import { POINTINGS } from "../protocol/index.ts";
+import { type Point, type Position, orbitPath as pathOf, project as projectFrom } from "../physics/index.ts";
+import { type Command, type Fix, ORBIT_NAMES, POINTINGS, type Pointing } from "../protocol/index.ts";
 import { sense } from "../satellite/index.ts";
-import { formatReadout } from "../ui/format.ts";
+import { type Readout, formatReadout } from "../ui/format.ts";
 import {
+  FAULT_NAMES,
   FAULTS,
+  type Fault,
+  type Mission,
   ORBITS,
   STEP,
   canUnload,
@@ -30,26 +33,130 @@ import {
 } from "./index.ts";
 import { WORLD } from "./state.ts";
 
-const FIXTURES = JSON.parse(readFileSync(new URL("./mission.fixtures.json", import.meta.url), "utf8"));
-const ORBIT_NAMES = Object.keys(ORBITS);
-const FAULT_NAMES = Object.keys(FAULTS);
-const FIXES = FAULT_NAMES.map((name) => FAULTS[name].fix);
+type RecordedSnapshot = {
+  readonly phase: string;
+  readonly radius: number;
+  readonly angle: number;
+  readonly attitude: number;
+  readonly wheelLoad: number;
+};
+
+type InvalidStateCase = {
+  readonly name: string;
+  readonly path: readonly string[];
+  readonly value?: unknown;
+};
+
+type Fixtures = {
+  readonly faults: object;
+  readonly recordedFlight: {
+    readonly stepSeconds: number;
+    readonly tolerance: number;
+    readonly orders: readonly Command[];
+    readonly snapshots: readonly RecordedSnapshot[];
+  };
+  readonly invalidRawSaves: Readonly<Record<string, string | null>>;
+  readonly invalidStateCases: readonly InvalidStateCase[];
+};
+
+const asObject = (value: unknown): object => {
+  assert.ok(typeof value === "object" && value !== null && !Array.isArray(value), "expected JSON object");
+  return value;
+};
+
+const asNumber = (value: unknown): number => {
+  assert.ok(typeof value === "number", "expected number");
+  return value;
+};
+
+const asString = (value: unknown): string => {
+  assert.ok(typeof value === "string", "expected string");
+  return value;
+};
+
+const parseCommand = (value: unknown): Command => {
+  const obj = asObject(value);
+  const orbitRaw: unknown = Reflect.get(obj, "orbit");
+  const pointingRaw: unknown = Reflect.get(obj, "pointing");
+  const unloadRaw: unknown = Reflect.get(obj, "unload");
+  const orbit = orbitRaw === undefined ? undefined : ORBIT_NAMES.find((name) => name === orbitRaw);
+  const pointing = pointingRaw === undefined ? undefined : POINTINGS.find((name) => name === pointingRaw);
+  assert.ok(orbitRaw === undefined || orbit !== undefined);
+  assert.ok(pointingRaw === undefined || pointing !== undefined);
+  assert.ok(unloadRaw === undefined || unloadRaw === true);
+  return {
+    ...(orbit === undefined ? {} : { orbit }),
+    ...(pointing === undefined ? {} : { pointing }),
+    ...(unloadRaw === undefined ? {} : { unload: true as const }),
+  };
+};
+
+const parseSnapshot = (value: unknown): RecordedSnapshot => {
+  const obj = asObject(value);
+  return {
+    phase: asString(Reflect.get(obj, "phase")),
+    radius: asNumber(Reflect.get(obj, "radius")),
+    angle: asNumber(Reflect.get(obj, "angle")),
+    attitude: asNumber(Reflect.get(obj, "attitude")),
+    wheelLoad: asNumber(Reflect.get(obj, "wheelLoad")),
+  };
+};
+
+const loadFixtures = (): Fixtures => {
+  const root = asObject(JSON.parse(readFileSync(new URL("./mission.fixtures.json", import.meta.url), "utf8")));
+  const recorded = asObject(Reflect.get(root, "recordedFlight"));
+  const ordersRaw: unknown = Reflect.get(recorded, "orders");
+  const snapshotsRaw: unknown = Reflect.get(recorded, "snapshots");
+  const invalidCasesRaw: unknown = Reflect.get(root, "invalidStateCases");
+  assert.ok(Array.isArray(ordersRaw) && Array.isArray(snapshotsRaw) && Array.isArray(invalidCasesRaw));
+  const rawSavesObj = asObject(Reflect.get(root, "invalidRawSaves"));
+  const invalidRawSaves: Record<string, string | null> = {};
+  for (const key of Object.keys(rawSavesObj)) {
+    const val: unknown = Reflect.get(rawSavesObj, key);
+    assert.ok(val === null || typeof val === "string");
+    invalidRawSaves[key] = val;
+  }
+  return {
+    faults: asObject(Reflect.get(root, "faults")),
+    recordedFlight: {
+      stepSeconds: asNumber(Reflect.get(recorded, "stepSeconds")),
+      tolerance: asNumber(Reflect.get(recorded, "tolerance")),
+      orders: ordersRaw.map(parseCommand),
+      snapshots: snapshotsRaw.map(parseSnapshot),
+    },
+    invalidRawSaves,
+    invalidStateCases: invalidCasesRaw.map((entry: unknown) => {
+      const obj = asObject(entry);
+      const pathRaw: unknown = Reflect.get(obj, "path");
+      const value: unknown = Reflect.get(obj, "value");
+      assert.ok(Array.isArray(pathRaw));
+      return {
+        name: asString(Reflect.get(obj, "name")),
+        path: pathRaw.map(asString),
+        value,
+      };
+    }),
+  };
+};
+
+const FIXTURES = loadFixtures();
+const FIXES: readonly Fix[] = FAULT_NAMES.map((name) => FAULTS[name].fix);
 // Longer than any orbit change, including the wait for a signal.
 const MAX_SECONDS = 180;
-const RECORDED_FIELDS = ["radius", "angle", "attitude", "wheelLoad"];
+const RECORDED_FIELDS = ["radius", "angle", "attitude", "wheelLoad"] as const;
 
-const wrap = (angle) => angle - 360 * Math.round(angle / 360);
-const telemetry = (state) => formatReadout(consoleView(state));
-const reportedAngle = (state) => consoleView(state).telemetry.angle;
+const wrap = (angle: number): number => angle - 360 * Math.round(angle / 360);
+const telemetry = (state: Mission): Readout => formatReadout(consoleView(state));
+const reportedAngle = (state: Mission): number => consoleView(state).telemetry.angle;
 // The true error, even while a hung computer repeats an old one.
-const pointingError = (state) => sense(WORLD, state, state.trouble.fault).pointingError;
-const isBurning = (state) => sceneView(state).engineOn;
-const phaseOf = (state) => state.flight.maneuver.phase;
-const project = (radius, angle) => projectFrom(WORLD.observer, radius, angle);
-const orbitPath = (state) => pathOf(WORLD, state.motion);
+const pointingError = (state: Mission): number => sense(WORLD, state, state.trouble.fault).pointingError;
+const isBurning = (state: Mission): boolean => sceneView(state).engineOn;
+const phaseOf = (state: Mission): Mission["flight"]["maneuver"]["phase"] => state.flight.maneuver.phase;
+const project = (radius: number, angle: number): Position => projectFrom(WORLD.observer, radius, angle);
+const orbitPath = (state: Mission): Point[] => pathOf(WORLD, state.motion);
 
 // Runs for a number of seconds, and shows every state on the way to `visit`.
-const run = (state, seconds, visit = () => {}) => {
+const run = (state: Mission, seconds: number, visit: (current: Mission) => void = () => {}): Mission => {
   let current = state;
   for (let i = 0; i < Math.round(seconds / STEP); i += 1) {
     current = step(current);
@@ -58,7 +165,13 @@ const run = (state, seconds, visit = () => {}) => {
   return current;
 };
 
-const foldUntil = (state, initial, update, reached, what) => {
+const foldUntil = <T>(
+  state: Mission,
+  initial: T,
+  update: (acc: T, current: Mission) => T,
+  reached: (current: Mission) => boolean,
+  what: string,
+): { readonly state: Mission; readonly result: T } => {
   let current = state;
   let acc = initial;
   for (let i = 0; i < MAX_SECONDS / STEP; i += 1) {
@@ -69,20 +182,21 @@ const foldUntil = (state, initial, update, reached, what) => {
   return assert.fail(`not within ${MAX_SECONDS} s: ${what}`);
 };
 
-const runUntil = (state, reached, what) => foldUntil(state, null, () => null, reached, what).state;
+const runUntil = (state: Mission, reached: (current: Mission) => boolean, what: string): Mission =>
+  foldUntil(state, null, () => null, reached, what).state;
 
-const settle = (state) => runUntil(state, isSettled, "settled");
-const fly = (state, order) => settle(command(state, order));
-const loseSignal = (state) => runUntil(state, (s) => !hasSignal(s), "signal lost");
-const causeFault = (fault, state = initialState()) => {
+const settle = (state: Mission): Mission => runUntil(state, isSettled, "settled");
+const fly = (state: Mission, order: Command): Mission => settle(command(state, order));
+const loseSignal = (state: Mission): Mission => runUntil(state, (s) => !hasSignal(s), "signal lost");
+const causeFault = (fault: Fault, state: Mission = initialState()): Mission => {
   const ready = runUntil(state, (s) => isSettled(s) && hasSignal(s), "ready for a fault");
   const faulted = startFault(ready, fault);
   assert.equal(faulted.trouble.fault, fault);
   return faulted;
 };
 
-const tryFix = (state, fix) => {
-  const sent = command(state, { fix: fix });
+const tryFix = (state: Mission, fix: Fix): Mission => {
+  const sent = command(state, { fix });
   // When sent without a signal after a prior failed fix, top-level fixResult
   // stays "failed" until signal returns and the pending fix is delivered.
   const delivered = isWaiting(sent) ? step(runUntil(sent, hasSignal, `signal for ${fix}`)) : sent;
@@ -90,7 +204,7 @@ const tryFix = (state, fix) => {
 };
 
 // Bounded by maxDepth: simulation states are shallow, acyclic plain records.
-const deepFreeze = (value, maxDepth = 10) => {
+const deepFreeze = <T>(value: T, maxDepth = 10): T => {
   assert.ok(maxDepth >= 0, "state nesting exceeded depth bound");
   if (value !== null && typeof value === "object") {
     Object.freeze(value);
@@ -100,7 +214,7 @@ const deepFreeze = (value, maxDepth = 10) => {
 };
 
 // Distance from point p to line segment a-b, to test orbit rings independent of point count.
-const pointToSegment = (p, a, b) => {
+const pointToSegment = (p: Point, a: Point, b: Point): number => {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const lenSq = dx * dx + dy * dy;
@@ -108,15 +222,15 @@ const pointToSegment = (p, a, b) => {
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 };
 
-const distanceToRing = (point, ring) => {
+const distanceToRing = (point: Point, ring: readonly Point[]): number => {
   let best = Infinity;
   for (let i = 0; i < ring.length; i += 1) {
-    best = Math.min(best, pointToSegment(point, ring[i], ring[(i + 1) % ring.length]));
+    best = Math.min(best, pointToSegment(point, ring[i]!, ring[(i + 1) % ring.length]!));
   }
   return best;
 };
 
-const observableSummary = (state) => ({
+const observableSummary = (state: Mission) => ({
   telemetry: telemetry(state),
   position: project(state.motion.radius, state.motion.angle),
   pointingError: pointingError(state),
@@ -128,7 +242,7 @@ const observableSummary = (state) => ({
 
 // Holds for every state the simulation can reach, checked via observable outputs
 // plus core physical bounds rather than walking raw object keys.
-const assertTelemetrySane = (state) => {
+const assertTelemetrySane = (state: Mission): void => {
   const readout = telemetry(state);
   for (const [field, text] of Object.entries(readout)) {
     assert.equal(typeof text, "string", `${field} is not a string`);
@@ -136,7 +250,7 @@ const assertTelemetrySane = (state) => {
   }
 };
 
-const assertSane = (state) => {
+const assertSane = (state: Mission): void => {
   const { x, y } = project(state.motion.radius, state.motion.angle);
   assert.ok(Number.isFinite(x) && Number.isFinite(y), `projection is (${x}, ${y})`);
   assert.ok(Number.isFinite(pointingError(state)), `pointing error is ${pointingError(state)}`);
@@ -216,7 +330,7 @@ describe("telemetry", () => {
 
   it("counts down to the moment the signal changes", () => {
     const start = initialState();
-    const until = (state, visible) => {
+    const until = (state: Mission, visible: boolean): number => {
       const { result } = foldUntil(
         state,
         0,
@@ -227,10 +341,11 @@ describe("telemetry", () => {
       return (result - 1) * STEP;
     };
     const lost = loseSignal(start);
-    for (const [state, visible] of [
+    const checks: readonly (readonly [Mission, boolean])[] = [
       [start, false],
       [lost, true],
-    ]) {
+    ];
+    for (const [state, visible] of checks) {
       const shown = Number.parseInt(telemetry(state).next, 10);
       const real = until(state, visible);
       // It looks ahead a degree at a time and rounds up to a second.
@@ -264,7 +379,8 @@ describe("commands", () => {
     for (const to of ORBIT_NAMES.filter((name) => name !== from)) {
       it(`changes from the ${from} to the ${to} orbit in two burns`, () => {
         const start = fly(initialState(), { orbit: from });
-        const { state: end, result } = foldUntil(
+        type BurnTrack = { readonly burns: number; readonly lastBurnPhase: string | null };
+        const { state: end, result } = foldUntil<BurnTrack>(
           command(start, { orbit: to }),
           { burns: 0, lastBurnPhase: null },
           ({ burns, lastBurnPhase }, state) => {
@@ -284,7 +400,7 @@ describe("commands", () => {
   }
 
   // Independent direction checks so a wrong goalAttitude calculation cannot pass.
-  const expectedAttitude = {
+  const expectedAttitude: Readonly<Record<Pointing, (state: Mission) => number>> = {
     sun: () => 0,
     planet: (state) => {
       const { x, y } = project(state.motion.radius, state.motion.angle);
@@ -299,7 +415,7 @@ describe("commands", () => {
 
   for (const pointing of POINTINGS) {
     it(`turns to ${pointing} and stays aligned with the real target for a whole orbit`, () => {
-      const other = POINTINGS.find((name) => name !== pointing);
+      const other = POINTINGS.find((name) => name !== pointing)!;
       const start = fly(fly(initialState(), { pointing: other }), { pointing });
       run(start, 24, (state) => {
         assert.ok(pointingError(state) < 2, `pointingError is ${pointingError(state)}`);
@@ -316,8 +432,11 @@ describe("commands", () => {
     assert.ok(end.motion.wheelLoad < start.motion.wheelLoad);
     assert.ok(!canUnload(end));
 
-    const fired = [];
-    run(command(start, { unload: true }), 1, (state) => fired.push(sceneView(state).jets));
+    const fired: number[] = [];
+    run(command(start, { unload: true }), 1, (state) => {
+      const jets = sceneView(state).jets;
+      if (typeof jets === "number") fired.push(jets);
+    });
     assert.deepEqual(
       [...new Set(fired)].toSorted((a, b) => a - b),
       [-1, 0],
@@ -474,7 +593,7 @@ describe("faults", () => {
   it("start only from quiet flight in view", () => {
     const quiet = initialState();
     const burning = runUntil(command(quiet, { orbit: "low" }), isBurning, "burning");
-    const states = {
+    const states: Readonly<Record<string, Mission>> = {
       hidden: loseSignal(quiet),
       turning: run(command(quiet, { pointing: "planet" }), 0.2),
       aligning: runUntil(command(quiet, { orbit: "high" }), (s) => phaseOf(s) === "align", "aligning"),
@@ -539,10 +658,11 @@ describe("saved flights", () => {
   for (const { name, path, value } of FIXTURES.invalidStateCases) {
     it(`start over from ${name}`, () => {
       // Differs from a new flight, so that starting over shows.
-      const candidate = JSON.parse(save(run(good, 5)));
-      const parent = path.slice(0, -1).reduce((node, key) => node[key], candidate);
-      if (value === undefined) delete parent[path.at(-1)];
-      else parent[path.at(-1)] = value;
+      const candidate = asObject(JSON.parse(save(run(good, 5))));
+      const parent = path.slice(0, -1).reduce<object>((node, key) => asObject(Reflect.get(node, key)), candidate);
+      const leaf = path.at(-1)!;
+      if (value === undefined) Reflect.deleteProperty(parent, leaf);
+      else Reflect.set(parent, leaf, value);
       assert.deepEqual(restore(JSON.stringify(candidate)), good);
     });
   }
@@ -590,7 +710,7 @@ describe("drawing", () => {
 // Mulberry32. Intentional mutable closure (code-style Design: closure mutable
 // binding) so test helpers can draw sequential random numbers without threading
 // PRNG state through every action builder.
-const createRng = (seed) => {
+const createRng = (seed: number): (() => number) => {
   let a = seed;
   return () => {
     a = (a + 0x6d2b79f5) | 0;
@@ -600,13 +720,13 @@ const createRng = (seed) => {
   };
 };
 
-// One visitor action, limited to what main.js allows in this state.
-const act = (state, random) => {
-  const pick = (choices) => choices[Math.floor(random() * choices.length)];
+// One visitor action, limited to what main.ts allows in this state.
+const act = (state: Mission, random: () => number): Mission => {
+  const pick = <T>(choices: readonly T[]): T => choices[Math.floor(random() * choices.length)]!;
   if (isFaulted(state)) {
     return requested(state).fix === null ? command(state, { fix: pick(FIXES) }) : state;
   }
-  const actions = [
+  const actions: readonly (() => Mission)[] = [
     () => command(state, { orbit: pick(ORBIT_NAMES) }),
     () => command(state, { pointing: pick(POINTINGS) }),
     () => (canUnload(state) ? command(state, { unload: true }) : state),
@@ -615,12 +735,16 @@ const act = (state, random) => {
   return pick(actions)();
 };
 
-const randomFlight = (seed, visit, onSegment) => {
+const randomFlight = (
+  seed: number,
+  visit?: (current: Mission) => void,
+  onSegment?: (current: Mission) => void,
+): Mission => {
   const random = createRng(seed);
   let state = initialState();
   for (let i = 0; i < 25; i += 1) {
     state = run(act(state, random), random() * 15, visit);
-    if (onSegment) onSegment(state);
+    if (onSegment !== undefined) onSegment(state);
   }
   return state;
 };
@@ -630,7 +754,8 @@ describe("random flights", () => {
     it(`flight ${seed} stays sane and settles`, () => {
       const end = randomFlight(seed, assertSane, assertTelemetrySane);
       const idle = settle(end);
-      const healthy = isFaulted(idle) ? tryFix(idle, FAULTS[idle.trouble.fault].fix) : idle;
+      const activeFault = idle.trouble.fault;
+      const healthy = activeFault !== null ? tryFix(idle, FAULTS[activeFault].fix) : idle;
       assert.equal(telemetry(settle(healthy)).status, "Nominal");
     });
   }
@@ -653,10 +778,10 @@ describe("random flights", () => {
 // Two minutes of flight compared against shared JSON fixtures. Note: the 1e-6
 // tolerance is calibrated for V8 trig math; a Rust port using libm over 14,400
 // Euler steps may need relaxed or per-step tolerance if a threshold shifts by one tick.
-const recordedFlight = () => {
+const recordedFlight = (): RecordedSnapshot[] => {
   const { stepSeconds, orders } = FIXTURES.recordedFlight;
   let state = initialState();
-  const snapshots = [];
+  const snapshots: RecordedSnapshot[] = [];
   for (const order of orders) {
     state = run(command(state, order), stepSeconds);
     snapshots.push({
@@ -676,11 +801,13 @@ describe("the recorded flight", () => {
     const flown = recordedFlight();
     assert.equal(flown.length, wanted.length);
     for (let i = 0; i < flown.length; i += 1) {
+      const actual = flown[i]!;
+      const expected = wanted[i]!;
       const where = `after ${(i + 1) * stepSeconds} s`;
-      assert.equal(flown[i].phase, wanted[i].phase, where);
+      assert.equal(actual.phase, expected.phase, where);
       for (const field of RECORDED_FIELDS) {
-        const diff = Math.abs(flown[i][field] - wanted[i][field]);
-        assert.ok(diff < tolerance, `${where} ${field}: ${flown[i][field]}, not ${wanted[i][field]}`);
+        const diff = Math.abs(actual[field] - expected[field]);
+        assert.ok(diff < tolerance, `${where} ${field}: ${actual[field]}, not ${expected[field]}`);
       }
     }
   });

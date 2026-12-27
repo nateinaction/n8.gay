@@ -249,7 +249,7 @@ const createSession = (view: View, reducedMotion: MediaQueryList): Session => {
   // Moves to the next state, and reports what the visitor should know about it.
   const advance = (next: Mission): void => {
     const message = describeChange(state, next);
-    if (message) view.message.textContent = message;
+    if (message !== null) view.message.textContent = message;
     if (isFaulted(state) && !isFaulted(next)) scheduleFault();
     state = next;
   };

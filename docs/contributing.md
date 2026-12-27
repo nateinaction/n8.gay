@@ -24,16 +24,18 @@ nix flake check
 To run the Node test suites, type check, linter, and formatter directly:
 
 ```sh
-tsc    # types only: Node.js and Hugo strip them without checking
-oxlint --config .oxlintrc.json --tsconfig tsconfig.json --type-aware --deny-warnings --report-unused-disable-directives-severity error .
+tsc --project tsconfig.app.json  # production types (no Node globals)
+tsc --project tsconfig.json      # production + test types
+oxlint --config .oxlintrc.json --tsconfig tsconfig.json --type-aware --type-check --deny-warnings --report-unused-disable-directives-severity error .
 oxfmt --check assets/satellite/ tests/ static/sky.js
-node --test "assets/satellite/**/*.test.js" "tests/*.test.js"
+rumdl check --no-cache .
+node --test "assets/satellite/**/*.test.ts" "tests/*.test.ts"
 ```
 
-- `assets/satellite/mission/mission.test.js` covers whole flights using shared JSON fixtures (`mission.fixtures.json`), including a two-minute recorded flight that fails on any change to how the satellite flies.
-- `assets/satellite/ui/main.test.js` and `tests/sky.test.js` cover DOM/control/storage behavior in `ui/main.ts` and `static/sky.js`.
-- `tests/imports.test.js` checks that the satellite's modules import only what they may.
-- `tests/site.test.js` verifies routes, blog posts, `data/work.toml`, satellite DOM hooks, and local assets against `public/` (or `SITE_DIR` in `nix flake check`).
+- `assets/satellite/mission/mission.test.ts` covers whole flights using shared JSON fixtures (`mission.fixtures.json`), including a two-minute recorded flight that fails on any change to how the satellite flies.
+- `assets/satellite/ui/main.test.ts` and `tests/sky.test.ts` cover DOM/control/storage behavior in `ui/main.ts` and `static/sky.js`.
+- `tests/imports.test.ts` checks that the satellite's modules import only what they may.
+- `tests/site.test.ts` verifies routes, blog posts, `data/work.toml`, satellite DOM hooks, and local assets against `public/` (or `SITE_DIR` in `nix flake check`).
 - `nix flake check` also builds the site and fails if the committed `public/` differs from that build.
 
 ### Satellite modules
