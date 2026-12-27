@@ -17,12 +17,12 @@ Hugo and the QR tooling come from `flake.nix`; nothing needs installing system-w
 ```sh
 git clone git@github.com:nateinaction/n8.gay.git
 cd n8.gay
-direnv allow          # one time; brings the toolchain in
-hugo server           # live preview at http://localhost:1313
-hugo                  # build into public/
+direnv allow                           # one time; brings the toolchain in
+hugo server                            # live preview at http://localhost:1313
+hugo --cleanDestinationDir --minify    # build into public/
 ```
 
-Without direnv, `nix develop` enters the same shell manually.
+Without direnv, `nix develop` enters the same shell manually. See [docs/contributing.md](docs/contributing.md) for local verification, QR code regeneration, and debugging, and [docs/deployment.md](docs/deployment.md) for deployment and rollback details.
 
 ## Deploying (read this first)
 
@@ -31,7 +31,7 @@ Cloudflare Pages **serves the committed `public/` directory and never runs Hugo.
 So a source change alone deploys nothing. Rebuild and commit the output together:
 
 ```sh
-hugo --cleanDestinationDir
+hugo --cleanDestinationDir --minify
 git add -A && git commit && git push
 ```
 

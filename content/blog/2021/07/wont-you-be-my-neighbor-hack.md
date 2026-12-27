@@ -35,7 +35,7 @@ My project, Won't you be my neighbor WP Engine?, attempted to activate the WP En
 #### Instructions
 1. Bring butter to room temperature
 2. Preheat oven to 350 degrees
-3. With an electric mixer, mix butter, sugar, salt, baking soda, cinnamon, bannana, applesauce and vanilla into a mixing bowl. Let sit 5 minutes to allow sugar to dissolve
+3. With an electric mixer, mix butter, sugar, salt, baking soda, cinnamon, banana, applesauce and vanilla into a mixing bowl. Let sit 5 minutes to allow sugar to dissolve
 4. Mix in Flour
 5. Mix in oats and raisins
 6. Portion dough onto pan with parchment

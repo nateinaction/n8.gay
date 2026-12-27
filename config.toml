@@ -5,23 +5,23 @@ title = "Nate Gay"
 disableKinds = ["taxonomy", "term"]
 
 [pagination]
-  pagerSize = 5
+pagerSize = 5
 
 [params]
-  subtitle = "Flight software engineer"
-  keywords = "flight software, F Prime, FPrime, CubeSat, hardware-in-the-loop, PROVES, Texas State University, small satellites, Kubernetes, Golang"
+subtitle = "Flight software engineer"
+keywords = "flight software, F Prime, FPrime, CubeSat, hardware-in-the-loop, PROVES, Texas State University, small satellites, Kubernetes, Golang"
 
-  # Used by Hugo's built-in RSS template.
-  [params.author]
-    name = "Nate Gay"
-    email = "email@n8.gay"
-
-[[menus.main]]
-  name = "About"
-  pageRef = "/about"
-  weight = 1
+# Used by Hugo's built-in RSS template.
+[params.author]
+name = "Nate Gay"
+email = "email@n8.gay"
 
 [[menus.main]]
-  name = "CV"
-  pageRef = "/cv"
-  weight = 2
+name = "About"
+pageRef = "/about"
+weight = 1
+
+[[menus.main]]
+name = "CV"
+pageRef = "/cv"
+weight = 2
