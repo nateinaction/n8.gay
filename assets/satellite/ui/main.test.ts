@@ -604,7 +604,7 @@ const isBroken = (h: Harness): boolean => !h.repairPanel.inert;
 describe("when faults start by themselves", () => {
   const FRAME_MS = 50;
   // A fault that is due still waits for quiet flight with a signal.
-  const MAX_WAIT_SECONDS = 60;
+  const MAX_WAIT_SECONDS = 120;
 
   const fly = (h: Harness, seconds: number): void => h.advanceFrames(Math.round((seconds * 1000) / FRAME_MS), FRAME_MS);
   const waitForFault = (h: Harness): Fault => {
@@ -623,22 +623,80 @@ describe("when faults start by themselves", () => {
     }
   });
 
-  for (const { random, least } of [
-    { random: 0, least: 50 },
-    { random: 0.99, least: 99 },
-  ]) {
-    it(`leave at least ${least} s of calm after a command when the draw is ${random}`, async () => {
-      const h = await boot({ random });
-      try {
-        h.choiceButton("pointing", "planet").click();
-        fly(h, least - 1);
+  it("come some time after a command", async () => {
+    const h = await boot({ random: 0 });
+    try {
+      h.choiceButton("pointing", "planet").click();
+      fly(h, 49);
+      assert.ok(!isBroken(h));
+      waitForFault(h);
+      assert.match(h.message.textContent, /^Something is wrong\./);
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  const firstFaultFor = async (random: number): Promise<Fault> => {
+    const h = await boot({ random });
+    try {
+      h.fault.click();
+      return waitForFault(h);
+    } finally {
+      h.cleanup();
+    }
+  };
+
+  it("depend on the seed the page picks", async () => {
+    const seen = new Set([await firstFaultFor(0), await firstFaultFor(0.3), await firstFaultFor(0.6)]);
+    assert.ok(seen.size > 1, `always ${[...seen].join()}`);
+  });
+
+  it("shows a stuck jet on the spacecraft during a stuckJet fault", async () => {
+    const h = await boot({ random: 0.3, reducedMotion: true });
+    try {
+      h.fault.click();
+      assert.equal(h.savedState().fault, "stuckJet");
+      assert.equal(h.craft.dataset["jets"], "stuck");
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it("does not trigger a due fault when reduced motion turns on before the next frame", async () => {
+    const h = await boot({ random: 0 });
+    try {
+      h.advanceFrames(1);
+      h.fault.click();
+      h.setReducedMotion(true);
+      // A turn ends in view of the ground, where the due fault could start.
+      h.choiceButton("pointing", "planet").click();
+      assert.equal(h.readout()["signal"], "Locked");
+      assert.ok(!isBroken(h));
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it("never do with reduced motion, but still come on request", async () => {
+    const h = await boot({ random: 0, reducedMotion: true });
+    // Every order skips ahead, so together these outlast any calm.
+    const flyAround = (): void => {
+      for (let i = 0; i < 30; i += 1) {
+        h.choiceButton("orbit", i % 2 === 0 ? "high" : "low").click();
         assert.ok(!isBroken(h));
-        waitForFault(h);
-      } finally {
-        h.cleanup();
       }
-    });
-  }
+    };
+    try {
+      h.advanceFrames(1);
+      flyAround();
+      h.fault.click();
+      assert.ok(isBroken(h));
+      h.fixButton(FAULTS[h.savedState().fault!].fix).click();
+      flyAround();
+    } finally {
+      h.cleanup();
+    }
+  });
 
   it("wait while the controls are closed", async () => {
     const h = await boot({ random: 0 });
@@ -657,14 +715,10 @@ describe("when faults start by themselves", () => {
   });
 
   it("follow a repair after a new calm, with a different fault", async () => {
-    // The same draw every time would pick the same fault, if that were allowed.
     const h = await boot({ random: 0 });
     try {
       h.choiceButton("pointing", "planet").click();
       const first = waitForFault(h);
-      assert.equal(first, "stuckJet");
-      assert.equal(h.craft.dataset["jets"], "stuck");
-
       h.fixButton(FAULTS[first].fix).click();
       for (let i = 0; i < MAX_WAIT_SECONDS && isBroken(h); i += 1) fly(h, 1);
       assert.ok(!isBroken(h));

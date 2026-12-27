@@ -20,16 +20,18 @@ import {
   command,
   consoleView,
   hasSignal,
-  initialState,
+  initialState as initialMission,
   isFaulted,
   isSettled,
   isWaiting,
+  requestFault,
   requested,
-  restore,
+  restore as restoreMission,
   save,
   sceneView,
   startFault,
   step,
+  watch,
 } from "./index.ts";
 import { WORLD } from "./state.ts";
 
@@ -54,6 +56,11 @@ type Fixtures = {
     readonly tolerance: number;
     readonly orders: readonly Command[];
     readonly snapshots: readonly RecordedSnapshot[];
+  };
+  readonly recordedSchedule: {
+    readonly seed: number;
+    readonly calmSteps: readonly number[];
+    readonly faults: readonly string[];
   };
   readonly invalidRawSaves: Readonly<Record<string, string | null>>;
   readonly invalidStateCases: readonly InvalidStateCase[];
@@ -107,6 +114,10 @@ const loadFixtures = (): Fixtures => {
   const recorded = asObject(Reflect.get(root, "recordedFlight"));
   const ordersRaw: unknown = Reflect.get(recorded, "orders");
   const snapshotsRaw: unknown = Reflect.get(recorded, "snapshots");
+  const schedule = asObject(Reflect.get(root, "recordedSchedule"));
+  const calmStepsRaw: unknown = Reflect.get(schedule, "calmSteps");
+  const scheduledFaultsRaw: unknown = Reflect.get(schedule, "faults");
+  assert.ok(Array.isArray(calmStepsRaw) && Array.isArray(scheduledFaultsRaw));
   const invalidCasesRaw: unknown = Reflect.get(root, "invalidStateCases");
   assert.ok(Array.isArray(ordersRaw) && Array.isArray(snapshotsRaw) && Array.isArray(invalidCasesRaw));
   const rawSavesObj = asObject(Reflect.get(root, "invalidRawSaves"));
@@ -124,6 +135,11 @@ const loadFixtures = (): Fixtures => {
       orders: ordersRaw.map(parseCommand),
       snapshots: snapshotsRaw.map(parseSnapshot),
     },
+    recordedSchedule: {
+      seed: asNumber(Reflect.get(schedule, "seed")),
+      calmSteps: calmStepsRaw.map(asNumber),
+      faults: scheduledFaultsRaw.map(asString),
+    },
     invalidRawSaves,
     invalidStateCases: invalidCasesRaw.map((entry: unknown) => {
       const obj = asObject(entry);
@@ -140,6 +156,10 @@ const loadFixtures = (): Fixtures => {
 };
 
 const FIXTURES = loadFixtures();
+// For the tests in which no fault comes by itself, so the seed changes nothing.
+const ANY_SEED = 1;
+const initialState = (seed: number = ANY_SEED): Mission => initialMission(seed);
+const restore = (text: string | null): Mission => restoreMission(text, ANY_SEED);
 const FIXES: readonly Fix[] = FAULT_NAMES.map((name) => FAULTS[name].fix);
 // Longer than any orbit change, including the wait for a signal.
 const MAX_SECONDS = 180;
@@ -652,7 +672,7 @@ describe("saved flights", () => {
   // Without this, every case below would pass even if all saves were refused.
   it("come back unchanged from a save with nothing wrong", () => {
     const flown = run(command(initialState(), { orbit: "high" }), 7);
-    assert.deepEqual(restore(save(flown)), flown);
+    assert.deepEqual(restore(save(flown)), { ...flown, schedule: initialState().schedule });
   });
 
   for (const { name, path, value } of FIXTURES.invalidStateCases) {
@@ -772,6 +792,165 @@ describe("random flights", () => {
     for (let i = 0; i < 6000; i += 1) {
       state = deepFreeze(step(i % 600 === 0 ? deepFreeze(act(state, random)) : state));
     }
+  });
+});
+
+type Input = {
+  // Counted in steps from the start of the mission.
+  readonly at: number;
+  readonly order?: Command;
+  readonly watched?: boolean;
+  readonly wantsFault?: true;
+};
+
+const apply = (state: Mission, { order, watched, wantsFault }: Input): Mission => {
+  const seen = watched === undefined ? state : watch(state, watched);
+  const asked = wantsFault === undefined ? seen : requestFault(seen);
+  return order === undefined ? asked : command(asked, order);
+};
+
+// A whole mission from nothing but its seed and what the visitor did.
+const replay = (seed: number, inputs: readonly Input[], steps: number): Mission => {
+  let state = initialState(seed);
+  for (let i = 0; i < steps; i += 1) {
+    for (const input of inputs) if (input.at === i) state = apply(state, input);
+    state = step(state);
+  }
+  return state;
+};
+
+const engaged = (seed: number): Mission => command(watch(initialState(seed), true), { pointing: "planet" });
+const nextFault = (state: Mission): Mission => runUntil(state, isFaulted, "a fault");
+const calmSecondsOf = (state: Mission): number => {
+  const { calmSteps } = state.schedule;
+  assert.ok(calmSteps !== null, "nothing is scheduled");
+  return calmSteps * STEP;
+};
+
+describe("faults that come by themselves", () => {
+  it("never do before the first flight command", () => {
+    run(watch(initialState(), true), 300, (state) => assert.ok(!isFaulted(state)));
+    assert.equal(command(initialState(), { fix: "reboot" }).schedule.calmSteps, null);
+  });
+
+  for (const order of [{ orbit: "high" }, { pointing: "planet" }, { unload: true }] satisfies Command[]) {
+    it(`are scheduled by ${JSON.stringify(order)}, sent with or without a signal`, () => {
+      assert.ok(calmSecondsOf(command(initialState(), order)) >= 50);
+      assert.ok(calmSecondsOf(command(loseSignal(initialState()), order)) >= 50);
+    });
+  }
+
+  it("are not put off by more commands", () => {
+    const later = run(engaged(1), 10);
+    assert.deepEqual(command(later, { orbit: "high" }).schedule, later.schedule);
+  });
+
+  it("leave 50 to 100 s of calm, and use the whole range", () => {
+    const calms = Array.from({ length: 300 }, (_, seed) => calmSecondsOf(engaged(seed)));
+    assert.ok(calms.every((seconds) => seconds >= 50 && seconds <= 100));
+    assert.ok(Math.min(...calms) < 52 && Math.max(...calms) > 98);
+  });
+
+  it("come on the very step the calm ends, when flight is quiet and in view", () => {
+    const stepsLate = Array.from({ length: 10 }, (_, seed) => {
+      const start = engaged(seed);
+      let steps = 0;
+      const broken = runUntil(
+        start,
+        (state) => {
+          if (!isFaulted(state)) steps += 1;
+          return isFaulted(state);
+        },
+        "a fault",
+      );
+      assert.ok(hasSignal(broken), `seed ${seed}`);
+      assert.equal(broken.schedule.calmSteps, null);
+      return steps - start.schedule.calmSteps!;
+    });
+    assert.ok(stepsLate.every((late) => late >= 0));
+    assert.ok(stepsLate.includes(0));
+  });
+
+  it("wait for an orbit change to finish", () => {
+    const start = requestFault(command(watch(initialState(), true), { orbit: "high" }));
+    const broken = nextFault(start);
+    assert.equal(phaseOf(broken), "circular");
+    assert.equal(broken.flight.targetRadius, ORBITS.high);
+    assert.ok(Math.abs(broken.motion.radius - ORBITS.high) < 1);
+  });
+
+  it("wait while nobody has the controls open", () => {
+    const closed = watch(engaged(1), false);
+    const later = run(closed, 200, (state) => assert.ok(!isFaulted(state)));
+    assert.deepEqual(later.schedule, closed.schedule);
+    assert.ok(isFaulted(nextFault(watch(later, true))));
+    const requested = run(requestFault(closed), 60);
+    assert.ok(!isFaulted(requested));
+  });
+
+  it("follow a repair after a new calm, and never repeat the last fault", () => {
+    for (let seed = 1; seed <= 10; seed += 1) {
+      let broken = nextFault(engaged(seed));
+      for (let i = 0; i < 4; i += 1) {
+        const previous = broken.trouble.fault!;
+        const repaired = tryFix(broken, FAULTS[previous].fix);
+        assert.ok(calmSecondsOf(repaired) >= 50, `seed ${seed}`);
+        broken = nextFault(repaired);
+        assert.notEqual(broken.trouble.fault, previous, `seed ${seed}`);
+      }
+    }
+  });
+
+  it("can be any of the faults", () => {
+    const first = Array.from({ length: 40 }, (_, seed) => nextFault(requestFault(engaged(seed))).trouble.fault);
+    assert.equal(new Set(first).size, FAULT_NAMES.length);
+  });
+
+  it("come at once on request, but one at a time", () => {
+    const broken = nextFault(requestFault(watch(initialState(), true)));
+    assert.ok(broken.motion.angle - initialState().motion.angle < 1);
+    assert.equal(requestFault(broken), broken);
+  });
+
+  // Whole numbers only, so any engine or language must match them exactly.
+  it("follow the recorded schedule for its seed", () => {
+    const { seed, calmSteps, faults } = FIXTURES.recordedSchedule;
+    let state = engaged(seed);
+    const flown: { calmSteps: number | null; fault: string | null }[] = [];
+    for (let i = 0; i < calmSteps.length; i += 1) {
+      const calm = state.schedule.calmSteps;
+      const broken = nextFault(state);
+      const { fault } = broken.trouble;
+      flown.push({ calmSteps: calm, fault });
+      const fixing = command(runUntil(broken, hasSignal, "a signal"), { fix: FAULTS[fault!].fix });
+      state = runUntil(fixing, (current) => !isFaulted(current), "a repair");
+    }
+    assert.deepEqual(
+      flown,
+      calmSteps.map((steps, i) => ({ calmSteps: steps, fault: faults[i]! })),
+    );
+  });
+});
+
+describe("a replayed mission", () => {
+  const inputs: readonly Input[] = [
+    { at: 10, watched: true },
+    { at: 600, order: { orbit: "high" } },
+    { at: 4000, watched: false },
+    { at: 5000, watched: true, order: { pointing: "planet" } },
+    { at: 6000, wantsFault: true },
+    ...FIXES.map((fix, i) => ({ at: 12_000 + 6000 * i, order: { fix } })),
+  ];
+  const STEPS = 60_000;
+
+  it("ends in exactly the same state for the same seed and inputs", () => {
+    const end = replay(7, inputs, STEPS);
+    assert.ok(end.trouble.recoveries > 0, "the replay should include a repair");
+    assert.deepEqual(replay(7, inputs, STEPS), end);
+  });
+
+  it("differs for another seed", () => {
+    assert.notEqual(JSON.stringify(replay(8, inputs, STEPS)), JSON.stringify(replay(7, inputs, STEPS)));
   });
 });
 

@@ -3,7 +3,19 @@
 // the clock, the page and storage.
 export { STEP } from "../physics/index.ts";
 export { FAULT_NAMES, type Fault, ORBITS } from "../satellite/index.ts";
-export { FAULTS, canUnload, command, hasSignal, isFaulted, isSettled, isWaiting, startFault, step } from "./flight.ts";
+export {
+  FAULTS,
+  canUnload,
+  command,
+  hasSignal,
+  isFaulted,
+  isSettled,
+  isWaiting,
+  requestFault,
+  startFault,
+  step,
+  watch,
+} from "./flight.ts";
 export { restore, save } from "./save.ts";
 export { type Mission, initialState } from "./state.ts";
 export { type ConsoleView, type SceneView, consoleView, requested, sceneView } from "./views.ts";

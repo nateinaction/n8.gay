@@ -87,6 +87,11 @@
       }
     ]
   },
+  "recordedSchedule": {
+    "seed": 2026,
+    "calmSteps": [8732, 9967, 6913, 10097, 7761, 6399],
+    "faults": ["stoppedWheel", "hungComputer", "stuckJet", "deadRadio", "stuckJet", "hungComputer"]
+  },
   "invalidRawSaves": {
     "nothing saved": null,
     "text that is not JSON": "{",
